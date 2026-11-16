@@ -16,6 +16,14 @@ export function registrationEmail(to: string, link: string): EmailMessage {
   };
 }
 
+export function groupInvitationEmail(to: string, groupName: string, link: string): EmailMessage {
+  return {
+    to,
+    subject: t("email.invite.subject"),
+    text: t("email.invite.body").replace("{group}", groupName).replace("{link}", link),
+  };
+}
+
 export function passwordResetEmail(to: string, link: string): EmailMessage {
   return {
     to,

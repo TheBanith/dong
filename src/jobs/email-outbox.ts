@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { Pool, PoolClient } from "pg";
 
 import type { EmailAdapter, EmailMessage } from "@/adapters/email";
@@ -27,12 +29,17 @@ export async function enqueueEmail(
   client: PoolClient,
   message: EmailMessage,
 ): Promise<{ id: string }> {
-  const { rows } = await client.query<{ id: string }>(
-    `INSERT INTO email_outbox (to_email, subject, text_body, html_body)
-     VALUES ($1, $2, $3, $4) RETURNING id`,
-    [message.to, message.subject, message.text, message.html ?? null],
+  // The id is generated here instead of via RETURNING: since Phase 2 the
+  // enqueue also runs inside RLS-scoped domain transactions (dong_app),
+  // and that role deliberately has INSERT-only access to the outbox —
+  // RETURNING would require SELECT privilege/policy on the table.
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO email_outbox (id, to_email, subject, text_body, html_body)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [id, message.to, message.subject, message.text, message.html ?? null],
   );
-  return rows[0];
+  return { id };
 }
 
 interface OutboxRow {

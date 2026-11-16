@@ -10,3 +10,4 @@
  *   Phase 9: notifications, notification_preferences
  */
 export * from "./auth";
+export * from "./groups";
