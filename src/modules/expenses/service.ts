@@ -24,6 +24,7 @@ import {
   resolveMembership,
   type MemberRow,
 } from "@/modules/groups/membership";
+import { createNotificationsForEvent } from "@/modules/notifications/service";
 
 import { beginIdempotent, completeIdempotent } from "./idempotency";
 import { assertExpenseDateAllowed } from "./validation";
@@ -772,6 +773,16 @@ export async function createExpense(
       entityId: expense.id,
       summary: { total_amount: computed.totalAmount.toString(), split_method: input.splitMethod },
     });
+    await createNotificationsForEvent(client, {
+      groupId,
+      actorUserId: userId,
+      type: "EXPENSE_CREATED",
+      payload: {
+        expense_id: expense.id,
+        description: input.description,
+        amount: computed.totalAmount.toString(),
+      },
+    });
     const body = toPublicExpense(expense, await loadPayersSplits(client, expense.id));
     await completeIdempotent(client, userId, ctx.idempotencyKey, 201, body);
     return { status: 201, body };
@@ -1019,6 +1030,16 @@ export async function updateExpense(
       entityId: expenseId,
       summary: { version: newVersion, total_amount: computed.totalAmount.toString() },
     });
+    await createNotificationsForEvent(client, {
+      groupId,
+      actorUserId: userId,
+      type: "EXPENSE_UPDATED",
+      payload: {
+        expense_id: expenseId,
+        description: input.description,
+        amount: computed.totalAmount.toString(),
+      },
+    });
     const body = toPublicExpense(rows[0], await loadPayersSplits(client, expenseId));
     await completeIdempotent(client, userId, ctx.idempotencyKey, 200, body);
     return { status: 200, body };
@@ -1100,6 +1121,16 @@ export async function deleteExpense(
       entityType: "expense",
       entityId: expenseId,
       summary: { version: newVersion },
+    });
+    await createNotificationsForEvent(client, {
+      groupId,
+      actorUserId: userId,
+      type: "EXPENSE_DELETED",
+      payload: {
+        expense_id: expenseId,
+        description: expense.description,
+        amount: expense.total_amount,
+      },
     });
     const body = { ok: true } as const;
     await completeIdempotent(client, userId, ctx.idempotencyKey, 200, body);

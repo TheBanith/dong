@@ -12,4 +12,5 @@
 export * from "./auth";
 export * from "./expenses";
 export * from "./groups";
+export * from "./notifications";
 export * from "./settlements";

@@ -21,6 +21,7 @@ import {
 } from "@/modules/groups/membership";
 import { normalizeEmail } from "@/modules/auth/validation";
 import { aggregateGroupBalances } from "@/modules/balances/service";
+import { createNotificationsForEvent } from "@/modules/notifications/service";
 
 import { consumeInvitation, issueInvitation } from "./invitations";
 
@@ -260,6 +261,18 @@ export async function acceptInvitation(
       entityType: "member",
       entityId: member.id,
       summary: { member_id: member.id, claimed: invitation.member_id !== null },
+    });
+    // Phase 9 (NTF-1): the in-app MEMBER_INVITED event fires on the claim —
+    // the plain invite already reached the invitee by email (that email IS
+    // the invitation), so what the group can learn in-app is that the
+    // invited member has now joined. Actor = the accepting user, who is
+    // excluded from the recipients by the fan-out. Runs on this privileged
+    // transaction; a rolled-back claim notifies nobody.
+    await createNotificationsForEvent(client, {
+      groupId: invitation.group_id,
+      actorUserId: userId,
+      type: "MEMBER_INVITED",
+      payload: { member_id: member.id, member_name: member.display_name },
     });
     return { member, groupId: invitation.group_id };
   });

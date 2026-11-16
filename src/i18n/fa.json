@@ -1,5 +1,8 @@
 {
-  "app": { "name": "دنگ", "tagline": "ثبت و تسویهٔ هزینه‌های مشترک" },
+  "app": {
+    "name": "دنگ",
+    "tagline": "ثبت و تسویهٔ هزینه‌های مشترک"
+  },
   "auth": {
     "appTitle": "دنگ",
     "completeHint": "نام نمایشی و رمز عبور خود را تعیین کنید.",
@@ -55,6 +58,10 @@
     "reset": {
       "body": "برای تعیین رمز عبور جدید روی لینک زیر کلیک کنید (۱ ساعت اعتبار دارد):\n{link}\nاگر شما این درخواست را نداده‌اید، این ایمیل را نادیده بگیرید؛ رمز شما بدون کلیک روی لینک تغییر نمی‌کند.",
       "subject": "بازیابی رمز عبور دنگ"
+    },
+    "notification": {
+      "subject": "اعلان دنگ: {title}",
+      "body": "{summary}\nبرای مشاهدهٔ اعلان‌ها وارد دنگ شوید:\n{link}"
     }
   },
   "errors": {
@@ -215,8 +222,12 @@
     "system": "پیش‌فرض",
     "title": "دسته‌بندی‌ها"
   },
-  "health": { "ok": "سالم" },
-  "money": { "toman": "تومان" },
+  "health": {
+    "ok": "سالم"
+  },
+  "money": {
+    "toman": "تومان"
+  },
   "settlements": {
     "add": "ثبت تسویه",
     "amount": "مبلغ (تومان)",
@@ -239,5 +250,66 @@
     "voidConfirm": "تأیید لغو",
     "voidReason": "دلیل لغو",
     "voided": "تسویه لغو شد."
+  },
+  "notifications": {
+    "title": "اعلان‌ها",
+    "empty": "اعلانی وجود ندارد.",
+    "markAllRead": "خواندن همه",
+    "markRead": "علامت خوانده‌شده",
+    "unreadCount": "اعلان خوانده‌نشده",
+    "preferencesTitle": "تنظیمات اعلان‌ها",
+    "inappMaster": "اعلان درون‌برنامه‌ای",
+    "emailMaster": "اعلان ایمیلی",
+    "inappColumn": "درون‌برنامه‌ای",
+    "emailColumn": "ایمیل",
+    "saved": "تنظیمات ذخیره شد.",
+    "types": {
+      "EXPENSE_CREATED": "هزینهٔ جدید",
+      "EXPENSE_UPDATED": "ویرایش هزینه",
+      "EXPENSE_DELETED": "حذف هزینه",
+      "SETTLEMENT_CREATED": "تسویهٔ جدید",
+      "SETTLEMENT_VOIDED": "لغو تسویه",
+      "MEMBER_INVITED": "عضو جدید در گروه"
+    },
+    "summaryExpense": "«{description}» — {amount} تومان",
+    "summarySettlement": "{payer} به {receiver} — {amount} تومان",
+    "summaryMemberInvited": "{member} به گروه پیوست."
+  },
+  "reports": {
+    "title": "گزارش ماهانه",
+    "year": "سال",
+    "month": "ماه",
+    "show": "نمایش گزارش",
+    "totalExpenses": "مجموع هزینه‌ها",
+    "expenseCount": "تعداد هزینه‌ها",
+    "byCategory": "تفکیک دسته‌ها",
+    "byMember": "پرداخت و سهم اعضا",
+    "category": "دسته",
+    "noCategory": "بدون دسته",
+    "amount": "مبلغ (تومان)",
+    "count": "تعداد",
+    "member": "عضو",
+    "paid": "پرداخته",
+    "share": "سهم",
+    "downloadCsv": "دانلود CSV",
+    "empty": "در این ماه هزینه‌ای ثبت نشده است.",
+    "months": {
+      "1": "فروردین",
+      "2": "اردیبهشت",
+      "3": "خرداد",
+      "4": "تیر",
+      "5": "مرداد",
+      "6": "شهریور",
+      "7": "مهر",
+      "8": "آبان",
+      "9": "آذر",
+      "10": "دی",
+      "11": "بهمن",
+      "12": "اسفند"
+    },
+    "date": "تاریخ",
+    "description": "توضیح",
+    "payers": "پرداخت‌کننده",
+    "creator": "ثبت‌کننده"
   }
 }

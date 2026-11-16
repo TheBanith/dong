@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import LogoutButtons from "@/components/auth/LogoutButtons";
 import CreateGroupForm from "@/components/groups/CreateGroupForm";
 import { t } from "@/i18n";
+import { toFaDigits } from "@/lib/digits";
 import { sessionFromCookies } from "@/modules/auth/guard";
 import { getMe } from "@/modules/auth/service";
 import { listGroups } from "@/modules/groups/service";
+import { getUnreadNotificationCount } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +24,23 @@ export default async function AppPage() {
   if (!session) redirect("/login");
   const user = await getMe(session.userId);
   const groups = await listGroups(session.userId);
+  const unreadCount = await getUnreadNotificationCount(session.userId);
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
-      <h1 className="text-2xl font-bold">{t("auth.appTitle")}</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{t("auth.appTitle")}</h1>
+        <Link
+          href="/app/notifications"
+          className="relative rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50"
+        >
+          {t("notifications.title")}
+          {unreadCount > 0 ? (
+            <span className="absolute -top-2 -end-2 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">
+              {toFaDigits(unreadCount)}
+            </span>
+          ) : null}
+        </Link>
+      </div>
       <p>
         {t("auth.welcome")}، {user.display_name}
       </p>

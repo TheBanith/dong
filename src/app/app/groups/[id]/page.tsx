@@ -84,6 +84,11 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         {t("groups.currency")}: {t("groups.toman")} · {t("groups.yourRole")}:{" "}
         {roleLabel(myMember.role)}
       </p>
+      <p>
+        <Link href={`/app/groups/${group.id}/reports`} className="text-teal-800 underline">
+          {t("reports.title")}
+        </Link>
+      </p>
 
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">

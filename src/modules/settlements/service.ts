@@ -16,6 +16,7 @@ import {
   resolveMembership,
   type MemberRow,
 } from "@/modules/groups/membership";
+import { createNotificationsForEvent } from "@/modules/notifications/service";
 
 import { assertSettledOnAllowed } from "./validation";
 
@@ -157,8 +158,8 @@ export async function createSettlement(
     if (input.payerMemberId === input.receiverMemberId) {
       throw new ApiError("SAME_MEMBER", t("errors.sameMember"), 422);
     }
-    await assertSettlementParty(client, groupId, input.payerMemberId);
-    await assertSettlementParty(client, groupId, input.receiverMemberId);
+    const payer = await assertSettlementParty(client, groupId, input.payerMemberId);
+    const receiver = await assertSettlementParty(client, groupId, input.receiverMemberId);
 
     const { rows } = await client.query<SettlementRow>(
       `INSERT INTO settlements
@@ -187,6 +188,17 @@ export async function createSettlement(
         payer_member_id: input.payerMemberId,
         receiver_member_id: input.receiverMemberId,
         amount: input.amount.toString(),
+      },
+    });
+    await createNotificationsForEvent(client, {
+      groupId,
+      actorUserId: userId,
+      type: "SETTLEMENT_CREATED",
+      payload: {
+        settlement_id: settlement.id,
+        amount: input.amount.toString(),
+        payer_name: payer.display_name,
+        receiver_name: receiver.display_name,
       },
     });
     const body = toPublicSettlement(settlement);
@@ -337,6 +349,19 @@ export async function voidSettlement(
       entityType: "settlement",
       entityId: settlementId,
       summary: { reason: input.reason },
+    });
+    const payer = await findMemberInGroup(client, groupId, settlement.payer_member_id);
+    const receiver = await findMemberInGroup(client, groupId, settlement.receiver_member_id);
+    await createNotificationsForEvent(client, {
+      groupId,
+      actorUserId: userId,
+      type: "SETTLEMENT_VOIDED",
+      payload: {
+        settlement_id: settlementId,
+        amount: settlement.amount,
+        payer_name: payer?.display_name ?? "",
+        receiver_name: receiver?.display_name ?? "",
+      },
     });
     const body = toPublicSettlement(updated);
     await completeIdempotent(client, userId, ctx.idempotencyKey, 200, body);

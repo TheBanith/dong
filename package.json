@@ -23,6 +23,7 @@
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",
+    "jalaali-js": "^2.0.1",
     "next": "16.4.6",
     "pg": "^8.23.1",
     "pg-boss": "^12.38.2",
