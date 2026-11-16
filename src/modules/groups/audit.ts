@@ -18,6 +18,8 @@ export const AUDIT_EVENT_TYPES = [
   "EXPENSE_CREATED",
   "EXPENSE_UPDATED",
   "EXPENSE_DELETED",
+  "SETTLEMENT_CREATED",
+  "SETTLEMENT_VOIDED",
 ] as const;
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];
 
@@ -26,7 +28,7 @@ export interface AuditInput {
   actorUserId: string;
   actorMemberId?: string | null;
   eventType: AuditEventType;
-  entityType: "group" | "member" | "category" | "expense";
+  entityType: "group" | "member" | "category" | "expense" | "settlement";
   entityId?: string | null;
   summary?: Record<string, unknown>;
 }

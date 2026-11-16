@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { systemClock } from "@/adapters/clock";
 import { AddCategoryForm, ArchiveCategoryButton } from "@/components/groups/CategoryForms";
 import MemberActions from "@/components/groups/MemberActions";
 import { AddGuestForm, InviteMemberForm } from "@/components/groups/MemberForms";
+import SettlementPanel from "@/components/settlements/SettlementPanel";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
 import { getGroupBalances } from "@/modules/balances/service";
 import { listExpenses } from "@/modules/expenses/service";
+import { tehranToday } from "@/modules/expenses/validation";
 import { listCategories } from "@/modules/groups/categories";
 import { getGroup } from "@/modules/groups/service";
 import { listMembers } from "@/modules/members/service";
+import { getSettlementSuggestions, listSettlements } from "@/modules/settlements/service";
 
 export const dynamic = "force-dynamic";
 
@@ -41,12 +45,15 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   let data;
   try {
     const { group, member } = await getGroup(session.userId, id);
-    const [members, categories, expenseList, groupBalances] = await Promise.all([
-      listMembers(session.userId, id),
-      listCategories(session.userId, id, { includeArchived: true }),
-      listExpenses(session.userId, id, { limit: 20 }),
-      getGroupBalances(session.userId, id),
-    ]);
+    const [members, categories, expenseList, groupBalances, settlementList, suggestionResult] =
+      await Promise.all([
+        listMembers(session.userId, id),
+        listCategories(session.userId, id, { includeArchived: true }),
+        listExpenses(session.userId, id, { limit: 20 }),
+        getGroupBalances(session.userId, id),
+        listSettlements(session.userId, id, { limit: 50 }),
+        getSettlementSuggestions(session.userId, id),
+      ]);
     data = {
       group,
       myMember: member,
@@ -54,12 +61,15 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
       categories,
       expenses: expenseList.expenses,
       balances: groupBalances.balances,
+      settlements: settlementList.settlements,
+      suggestions: suggestionResult.suggestions,
     };
   } catch (err) {
     if (err instanceof ApiError && err.code === "GROUP_NOT_FOUND") notFound();
     throw err;
   }
-  const { group, myMember, members, categories, expenses, balances } = data;
+  const { group, myMember, members, categories, expenses, balances, settlements, suggestions } =
+    data;
   const adminPlus = myMember.role === "OWNER" || myMember.role === "ADMIN";
 
   return (
@@ -128,6 +138,24 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
             );
           })}
         </ul>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">{t("settlements.title")}</h2>
+        <SettlementPanel
+          groupId={group.id}
+          members={members.map((m) => ({
+            id: m.id,
+            display_name: m.display_name,
+            status: m.status,
+          }))}
+          balances={balances.map((b) => ({ member_id: b.member_id, balance: b.balance }))}
+          settlements={settlements}
+          suggestions={suggestions}
+          myMemberId={myMember.id}
+          myRole={myMember.role}
+          today={tehranToday(systemClock)}
+        />
       </section>
 
       <section className="flex flex-col gap-3">

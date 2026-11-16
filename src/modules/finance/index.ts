@@ -5,6 +5,7 @@
 export { FinanceError, type FinanceErrorCode } from "./errors";
 export { splitLargestRemainder, type MemberShare, type WeightedMember } from "./split";
 export { computeBalances, type MemberBalance, type MemberTotals } from "./balances";
+export { suggestSettlements, type SettlementSuggestion } from "./simplify";
 export {
   computeSimpleSplit,
   DEFAULT_MAX_EXPENSE_TOTAL,
