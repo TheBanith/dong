@@ -20,6 +20,7 @@ import {
   type MemberRow,
 } from "@/modules/groups/membership";
 import { normalizeEmail } from "@/modules/auth/validation";
+import { aggregateGroupBalances } from "@/modules/balances/service";
 
 import { consumeInvitation, issueInvitation } from "./invitations";
 
@@ -360,10 +361,13 @@ export async function transferOwnership(
 
 /**
  * Deactivate a member (Admin+; the Owner can never be deactivated).
- * TODO(phase-4): the balance rule of GRP-6 / feature 004 attaches to any
- * future member *removal* path — a member with a non-zero balance may only
- * ever be deactivated, never removed. v1 has no removal path at all, so
- * deactivation itself stays unconditional here.
+ * Phase 4 balance rule (feature 004, T4.4): a member whose computed
+ * balance is non-zero cannot be deactivated — 422 MEMBER_HAS_BALANCE with
+ * the exact balance in `fields.balance`; the member must settle first.
+ * (Recorded tension: docs/spec.md line 30 phrases the rule as "a member
+ * with a non-zero balance may only be deactivated, never removed"; the
+ * Phase 4 brief's operational rule is implemented here and flagged in
+ * PHASE4-REPORT.md for owner ratification.)
  */
 export async function deactivateMember(
   userId: string,
@@ -379,6 +383,13 @@ export async function deactivateMember(
       throw new ApiError("CANNOT_DEACTIVATE_OWNER", t("errors.cannotDeactivateOwner"), 422);
     }
     if (target.status === "INACTIVE") return target; // idempotent
+    const { balances } = await aggregateGroupBalances(client, groupId);
+    const balance = balances.get(target.id) ?? 0n;
+    if (balance !== 0n) {
+      throw new ApiError("MEMBER_HAS_BALANCE", t("errors.memberHasBalance"), 422, {
+        balance: balance.toString(),
+      });
+    }
     const { rows } = await client.query<MemberRow>(
       `UPDATE group_members SET status = 'INACTIVE', updated_at = now()
         WHERE id = $1 RETURNING ${MEMBER_COLUMNS}`,

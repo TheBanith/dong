@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
+import { getGroupBalances } from "@/modules/balances/service";
 import { listExpenses } from "@/modules/expenses/service";
 import { listCategories } from "@/modules/groups/categories";
 import { getGroup } from "@/modules/groups/service";
@@ -40,17 +41,25 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   let data;
   try {
     const { group, member } = await getGroup(session.userId, id);
-    const [members, categories, expenseList] = await Promise.all([
+    const [members, categories, expenseList, groupBalances] = await Promise.all([
       listMembers(session.userId, id),
       listCategories(session.userId, id, { includeArchived: true }),
       listExpenses(session.userId, id, { limit: 20 }),
+      getGroupBalances(session.userId, id),
     ]);
-    data = { group, myMember: member, members, categories, expenses: expenseList.expenses };
+    data = {
+      group,
+      myMember: member,
+      members,
+      categories,
+      expenses: expenseList.expenses,
+      balances: groupBalances.balances,
+    };
   } catch (err) {
     if (err instanceof ApiError && err.code === "GROUP_NOT_FOUND") notFound();
     throw err;
   }
-  const { group, myMember, members, categories, expenses } = data;
+  const { group, myMember, members, categories, expenses, balances } = data;
   const adminPlus = myMember.role === "OWNER" || myMember.role === "ADMIN";
 
   return (
@@ -96,6 +105,29 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">{t("balances.title")}</h2>
+        <ul className="flex flex-col gap-2">
+          {balances.map((b) => {
+            const state = b.balance > 0 ? "creditor" : b.balance < 0 ? "debtor" : "settled";
+            return (
+              <li
+                key={b.member_id}
+                className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-2"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="font-medium">{b.display_name}</span>
+                  <span className={badge}>{t(`balances.${state}`)}</span>
+                </span>
+                <span className="text-zinc-600">
+                  {formatToman(BigInt(Math.abs(b.balance)))} {t("money.toman")}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       <section className="flex flex-col gap-3">

@@ -29,7 +29,13 @@
     "submitReset": "ذخیرهٔ رمز جدید",
     "welcome": "خوش آمدید"
   },
-  "balances": { "title": "بالانس‌ها" },
+  "balances": {
+    "title": "بالانس‌ها",
+    "creditor": "طلبکار",
+    "debtor": "بدهکار",
+    "settled": "تسویه",
+    "total": "جمع بالانس‌ها"
+  },
   "common": {
     "back": "بازگشت",
     "cancel": "لغو",
@@ -87,7 +93,8 @@
     "tokenInvalid": "این لینک معتبر نیست.",
     "tokenUsed": "این لینک قبلاً استفاده شده است.",
     "unauthenticated": "برای ادامه ابتدا وارد شوید.",
-    "validationFailed": "اطلاعات واردشده معتبر نیست."
+    "validationFailed": "اطلاعات واردشده معتبر نیست.",
+    "memberHasBalance": "این عضو بالانس غیرصفر دارد و تا تسویهٔ کامل نمی‌توان او را غیرفعال کرد."
   },
   "expenses": {
     "add": "ثبت هزینه",
