@@ -1,0 +1,201 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { systemClock } from "@/adapters/clock";
+import { DeleteExpenseButton } from "@/components/expenses/ExpenseActions";
+import ExpenseForm from "@/components/expenses/ExpenseForm";
+import { t } from "@/i18n";
+import { formatToman } from "@/lib/digits";
+import { ApiError } from "@/lib/errors";
+import { sessionFromCookies } from "@/modules/auth/guard";
+import { getExpense, listExpenseVersions } from "@/modules/expenses/service";
+import { tehranToday } from "@/modules/expenses/validation";
+import { listCategories } from "@/modules/groups/categories";
+import { getGroup } from "@/modules/groups/service";
+import { listMembers } from "@/modules/members/service";
+
+export const dynamic = "force-dynamic";
+
+const badge = "rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700";
+
+function changeLabel(changeType: string): string {
+  if (changeType === "CREATE") return t("expenses.changeCreate");
+  if (changeType === "UPDATE") return t("expenses.changeUpdate");
+  return t("expenses.changeDelete");
+}
+
+function methodLabel(method: string): string {
+  if (method === "EQUAL") return t("expenses.methodEqual");
+  if (method === "SHARES") return t("expenses.methodShares");
+  if (method === "PERCENT") return t("expenses.methodPercent");
+  if (method === "EXACT") return t("expenses.methodExact");
+  return method;
+}
+
+/** Expense detail: fields, payers, splits, the full version history, and
+ *  (for the creator or Admin+) the edit form + soft-delete action. */
+export default async function ExpenseDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string; eid: string }>;
+}) {
+  const session = await sessionFromCookies();
+  if (!session) redirect("/login");
+  const { id, eid } = await params;
+
+  let data;
+  try {
+    const { group, member } = await getGroup(session.userId, id);
+    const expense = await getExpense(session.userId, id, eid);
+    const [members, categories, versions] = await Promise.all([
+      listMembers(session.userId, id),
+      listCategories(session.userId, id, { includeArchived: true }),
+      listExpenseVersions(session.userId, id, eid),
+    ]);
+    data = { group, myMember: member, expense, members, categories, versions };
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.code === "GROUP_NOT_FOUND" || err.code === "EXPENSE_NOT_FOUND")
+    ) {
+      notFound();
+    }
+    throw err;
+  }
+  const { group, myMember, expense, members, categories, versions } = data;
+  const memberName = (memberId: string) =>
+    members.find((m) => m.id === memberId)?.display_name ?? memberId;
+  const categoryName = expense.category_id
+    ? (categories.find((c) => c.id === expense.category_id)?.name ?? expense.category_id)
+    : null;
+  const canModify =
+    expense.status === "active" &&
+    (expense.created_by_member_id === myMember.id ||
+      myMember.role === "OWNER" ||
+      myMember.role === "ADMIN");
+
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
+      <p>
+        <Link href={`/app/groups/${group.id}`} className="text-teal-800 underline">
+          ← {group.name}
+        </Link>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-2xl font-bold">{expense.description}</h1>
+        {expense.status === "deleted" ? (
+          <span className={badge}>{t("expenses.statusDeleted")}</span>
+        ) : null}
+      </div>
+      <dl className="grid grid-cols-2 gap-3 text-zinc-700">
+        <div>
+          <dt className="text-sm text-zinc-500">{t("expenses.total")}</dt>
+          <dd className="font-semibold">
+            {formatToman(BigInt(expense.total_amount))} {t("money.toman")}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-zinc-500">{t("expenses.date")}</dt>
+          <dd dir="ltr" className="text-right">
+            {expense.expense_date}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-zinc-500">{t("expenses.splitMethod")}</dt>
+          <dd>{methodLabel(expense.split_method)}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-zinc-500">{t("expenses.createdBy")}</dt>
+          <dd>{memberName(expense.created_by_member_id)}</dd>
+        </div>
+        {categoryName ? (
+          <div>
+            <dt className="text-sm text-zinc-500">{t("expenses.category")}</dt>
+            <dd>{categoryName}</dd>
+          </div>
+        ) : null}
+        {expense.note ? (
+          <div>
+            <dt className="text-sm text-zinc-500">{t("expenses.note")}</dt>
+            <dd>{expense.note}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">{t("expenses.payers")}</h2>
+        <ul className="flex flex-col gap-1">
+          {expense.payers.map((p) => (
+            <li
+              key={p.member_id}
+              className="flex justify-between rounded-lg border border-zinc-200 px-4 py-2"
+            >
+              <span>{memberName(p.member_id)}</span>
+              <span>
+                {formatToman(BigInt(p.amount))} {t("money.toman")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">{t("expenses.shares")}</h2>
+        <ul className="flex flex-col gap-1">
+          {expense.splits.map((s) => (
+            <li
+              key={s.member_id}
+              className="flex justify-between rounded-lg border border-zinc-200 px-4 py-2"
+            >
+              <span>{memberName(s.member_id)}</span>
+              <span>
+                {formatToman(BigInt(s.share_amount))} {t("money.toman")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">{t("expenses.versions")}</h2>
+        <ul className="flex flex-col gap-1">
+          {versions.map((v) => (
+            <li
+              key={v.version_number}
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 px-4 py-2"
+            >
+              <span>
+                {t("expenses.version")} {v.version_number}: {changeLabel(v.change_type)}
+              </span>
+              <span className={badge}>{memberName(v.edited_by_member_id)}</span>
+              <span className="text-zinc-600">
+                {formatToman(BigInt(v.snapshot.total_amount))} {t("money.toman")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {canModify ? (
+        <>
+          <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4">
+            <h2 className="text-lg font-semibold">{t("expenses.edit")}</h2>
+            <ExpenseForm
+              groupId={group.id}
+              members={members}
+              categories={categories.filter((c) => !c.archived_at)}
+              myMemberId={myMember.id}
+              today={tehranToday(systemClock)}
+              expenseId={expense.id}
+              currentVersion={expense.current_version}
+              initial={expense}
+            />
+          </section>
+          <div>
+            <DeleteExpenseButton groupId={group.id} expenseId={expense.id} />
+          </div>
+        </>
+      ) : null}
+    </main>
+  );
+}

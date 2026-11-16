@@ -3,6 +3,7 @@
 **The ONLY place money is calculated** (constitution P1).
 
 Rules for everything that lands here (Phase 3+):
+
 - Pure functions, no I/O. Inputs/outputs are plain JSON-able values.
 - Money is integer Toman as `bigint` (`type Toman = bigint`); floats and
   decimal `Number` math for money are forbidden.

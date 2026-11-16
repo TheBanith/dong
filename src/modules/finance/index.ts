@@ -1,0 +1,14 @@
+/**
+ * Finance module — the ONLY place money is calculated (constitution P1).
+ * Pure functions on bigint Toman; no I/O. See docs/financial-rules.md.
+ */
+export { FinanceError, type FinanceErrorCode } from "./errors";
+export { splitLargestRemainder, type MemberShare, type WeightedMember } from "./split";
+export {
+  computeSimpleSplit,
+  DEFAULT_MAX_EXPENSE_TOTAL,
+  type SimpleSplitInput,
+  type SimpleSplitMethod,
+  type SimpleSplitParticipant,
+  type Toman,
+} from "./simple";

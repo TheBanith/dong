@@ -52,6 +52,12 @@ export async function truncateGroupTables(): Promise<void> {
   );
 }
 
+export async function truncateExpenseTables(): Promise<void> {
+  await testPool.query(
+    "TRUNCATE expenses, expense_payers, expense_splits, expense_versions RESTART IDENTITY CASCADE",
+  );
+}
+
 /** Extracts the one-time token from an outbox email body (the link query param). */
 export function tokenFromOutboxBody(body: string): string {
   const match = /[?&]token=([A-Za-z0-9_-]+)/.exec(body);

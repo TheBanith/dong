@@ -17,5 +17,19 @@ export default defineConfig({
     // Integration tests that need Docker/Testcontainers opt-in via env flag;
     // they are skipped by default when Docker is unavailable (see tests/integration).
     testTimeout: 30_000,
+    coverage: {
+      provider: "v8",
+      // The Financial Gate (plan §9, test-plan §8): the finance module must
+      // hold 100% branch coverage. Coverage is collected only with
+      // `npm run test:coverage` and is scoped to src/modules/finance.
+      include: ["src/modules/finance/**/*.ts"],
+      reporter: ["text"],
+      thresholds: {
+        branches: 100,
+        functions: 100,
+        lines: 100,
+        statements: 100,
+      },
+    },
   },
 });
