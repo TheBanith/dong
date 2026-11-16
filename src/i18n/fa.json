@@ -1,0 +1,17 @@
+{
+  "app": { "name": "دنگ", "tagline": "ثبت و تسویهٔ هزینه‌های مشترک" },
+  "auth": { "login": "ورود", "logout": "خروج", "register": "ثبت‌نام" },
+  "balances": { "title": "بالانس‌ها" },
+  "common": {
+    "back": "بازگشت",
+    "cancel": "لغو",
+    "error": "خطایی رخ داد",
+    "loading": "در حال بارگذاری…",
+    "save": "ذخیره"
+  },
+  "expenses": { "add": "ثبت هزینه", "title": "هزینه‌ها" },
+  "groups": { "create": "ساخت گروه", "title": "گروه‌ها" },
+  "health": { "ok": "سالم" },
+  "money": { "toman": "تومان" },
+  "settlements": { "title": "تسویه‌ها" }
+}

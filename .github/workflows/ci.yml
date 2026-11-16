@@ -1,0 +1,35 @@
+name: CI
+
+# Phase 0 CI (task T0.4): lint, type-check, test, build on every push/PR.
+# Integration tests that need Docker/Testcontainers run where Docker is
+# available (DONG_TESTCONTAINERS=1) — see tests/integration.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Build
+        run: npm run build

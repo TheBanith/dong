@@ -1,0 +1,5 @@
+-- Phase 0 baseline migration — intentionally empty.
+-- No tables are created in Phase 0. Tables arrive phase by phase (plan §7),
+-- starting with Phase 1 (users, sessions, auth_tokens, currencies,
+-- idempotency_keys, email_outbox).
+-- This file exists so the migration journal starts from a known baseline.

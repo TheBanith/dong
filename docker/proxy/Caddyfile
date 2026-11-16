@@ -1,0 +1,13 @@
+# Dong reverse proxy (plan §6: TLS at the proxy, security headers on).
+# Replace the site address with the real domain in production; for local
+# development use ":80" only.
+:80 {
+	encode gzip
+	reverse_proxy app:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+	}
+}

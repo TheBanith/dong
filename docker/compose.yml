@@ -1,0 +1,85 @@
+# Dong — Docker Compose (plan §1/§6, task T0.2)
+# Services: proxy, app, worker, postgres (minio optional, commented out).
+# Postgres is only on the internal network — no published port (plan §6).
+# NOTE: not yet verified with `docker compose up` on the Phase 0 VM
+# (daemon cannot serve containers there — see PHASE0-REPORT.md).
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dong}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME}
+      POSTGRES_DB: ${POSTGRES_DB:-dong_dev}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dong} -d ${POSTGRES_DB:-dong_dev}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal
+
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-dong}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-dong_dev}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: worker
+    restart: unless-stopped
+    # Same codebase as the app (Dockerfile "worker" stage); Phase 0 worker
+    # is a placeholder process until pg-boss jobs land in Phase 1.
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-dong}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-dong_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    networks:
+      - internal
+
+  # minio:  # optional S3-compatible storage (plan §1)
+  #   image: minio/minio:latest
+  #   command: server /data
+  #   volumes:
+  #     - minio_data:/data
+  #   networks:
+  #     - internal
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+  # minio_data:
+
+networks:
+  internal:
+    driver: bridge
