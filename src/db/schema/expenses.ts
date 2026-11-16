@@ -129,3 +129,88 @@ export const expenseVersions = pgTable(
     index("expense_versions_expense_idx").on(table.expenseId, table.versionNumber),
   ],
 );
+
+export const ADJUSTMENT_TYPES = ["DISCOUNT", "SERVICE", "TAX", "TIP"] as const;
+export type AdjustmentType = (typeof ADJUSTMENT_TYPES)[number];
+
+export const ADJUSTMENT_MODES = ["PERCENT", "FIXED"] as const;
+export type AdjustmentMode = (typeof ADJUSTMENT_MODES)[number];
+
+export const ADJUSTMENT_SPLIT_TYPES = ["PROPORTIONAL", "EQUAL"] as const;
+export type AdjustmentSplitType = (typeof ADJUSTMENT_SPLIT_TYPES)[number];
+
+/**
+ * Phase 7 itemized tables (plan §7). The authoritative DDL is the
+ * hand-written SQL in db/migrations/0005_phase7_itemized.sql (ADR-006) —
+ * composite FKs, CHECKs, the extended deferred sum trigger and FORCE RLS
+ * live there; this schema mirrors the columns. computed_amount is the
+ * magnitude computed by the finance module; the sign follows the type
+ * (DISCOUNT subtracts, the rest add — financial-rules §4.2).
+ */
+export const expenseItems = pgTable(
+  "expense_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    name: text("name").notNull(),
+    lineTotal: bigint("line_total", { mode: "bigint" }).notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("expense_items_expense_idx").on(table.expenseId, table.sortOrder)],
+);
+
+export const expenseItemAssignments = pgTable(
+  "expense_item_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => expenseItems.id),
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    memberId: uuid("member_id").notNull(),
+    weight: bigint("weight", { mode: "bigint" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("expense_item_assignments_item_member_unique").on(table.itemId, table.memberId),
+    index("expense_item_assignments_item_idx").on(table.itemId),
+    index("expense_item_assignments_expense_idx").on(table.expenseId),
+    index("expense_item_assignments_member_idx").on(table.groupId, table.memberId),
+  ],
+);
+
+export const expenseAdjustments = pgTable(
+  "expense_adjustments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    type: text("type", { enum: ADJUSTMENT_TYPES }).notNull(),
+    mode: text("mode", { enum: ADJUSTMENT_MODES }).notNull(),
+    valuePermille: integer("value_permille"),
+    valueAmount: bigint("value_amount", { mode: "bigint" }),
+    splitType: text("split_type", { enum: ADJUSTMENT_SPLIT_TYPES }).notNull(),
+    computedAmount: bigint("computed_amount", { mode: "bigint" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("expense_adjustments_expense_type_unique").on(table.expenseId, table.type),
+    index("expense_adjustments_expense_idx").on(table.expenseId),
+  ],
+);

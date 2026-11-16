@@ -13,7 +13,13 @@ export type FinanceErrorCode =
   | "INVALID_WEIGHTS"
   | "INVALID_AMOUNT"
   | "EMPTY_PARTICIPANTS"
-  | "DUPLICATE_MEMBER";
+  | "DUPLICATE_MEMBER"
+  // Itemized pipeline (feature 006, financial-rules §4).
+  | "EMPTY_ITEMS"
+  | "INVALID_ADJUSTMENT"
+  | "DUPLICATE_ADJUSTMENT"
+  | "DISCOUNT_EXCEEDS_SUBTOTAL"
+  | "NEGATIVE_NET_SHARE";
 
 export class FinanceError extends Error {
   readonly code: FinanceErrorCode;

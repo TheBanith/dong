@@ -29,7 +29,16 @@ function methodLabel(method: string): string {
   if (method === "SHARES") return t("expenses.methodShares");
   if (method === "PERCENT") return t("expenses.methodPercent");
   if (method === "EXACT") return t("expenses.methodExact");
+  if (method === "ITEMIZED") return t("expenses.methodItemized");
   return method;
+}
+
+function adjustmentLabel(type: string): string {
+  if (type === "DISCOUNT") return t("expenses.adjDiscount");
+  if (type === "SERVICE") return t("expenses.adjService");
+  if (type === "TAX") return t("expenses.adjTax");
+  if (type === "TIP") return t("expenses.adjTip");
+  return type;
 }
 
 /** Expense detail: fields, payers, splits, the full version history, and
@@ -138,6 +147,81 @@ export default async function ExpenseDetailPage({
           ))}
         </ul>
       </section>
+
+      {expense.split_method === "ITEMIZED" && expense.items && expense.adjustments ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">{t("expenses.breakdown")}</h2>
+          <ul className="flex flex-col gap-1">
+            {expense.items.map((item, i) => (
+              <li key={i} className="rounded-lg border border-zinc-200 px-4 py-2">
+                <div className="flex justify-between">
+                  <span>
+                    {item.name}
+                    {item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                  </span>
+                  <span>
+                    {formatToman(BigInt(item.line_total))} {t("money.toman")}
+                  </span>
+                </div>
+                <ul className="mt-1 flex flex-col gap-0.5 text-sm text-zinc-600">
+                  {item.shares.map((s) => (
+                    <li key={s.member_id} className="flex justify-between">
+                      <span>{memberName(s.member_id)}</span>
+                      <span>
+                        {formatToman(BigInt(s.share_amount))} {t("money.toman")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <dl className="grid grid-cols-2 gap-3 text-zinc-700">
+            <div>
+              <dt className="text-sm text-zinc-500">{t("expenses.subtotal")}</dt>
+              <dd className="font-semibold">
+                {formatToman(
+                  BigInt(expense.items.reduce((a, item) => a + item.line_total, 0)),
+                )}{" "}
+                {t("money.toman")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-zinc-500">{t("expenses.net")}</dt>
+              <dd className="font-semibold">
+                {formatToman(
+                  BigInt(
+                    expense.items.reduce((a, item) => a + item.line_total, 0) -
+                      (expense.adjustments.find((a) => a.type === "DISCOUNT")
+                        ?.computed_amount ?? 0),
+                  ),
+                )}{" "}
+                {t("money.toman")}
+              </dd>
+            </div>
+          </dl>
+          <ul className="flex flex-col gap-1">
+            {expense.adjustments.map((adj) => (
+              <li
+                key={adj.type}
+                className="flex justify-between rounded-lg border border-zinc-200 px-4 py-2"
+              >
+                <span>
+                  {adjustmentLabel(adj.type)} (
+                  {adj.mode === "PERCENT"
+                    ? `${(adj.value_permille ?? 0) / 10}٪`
+                    : t("expenses.modeFixed")}
+                  )
+                </span>
+                <span>
+                  {adj.type === "DISCOUNT" ? "−" : "+"}
+                  {formatToman(BigInt(adj.computed_amount))} {t("money.toman")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">{t("expenses.shares")}</h2>

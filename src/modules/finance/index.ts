@@ -14,3 +14,16 @@ export {
   type SimpleSplitParticipant,
   type Toman,
 } from "./simple";
+export {
+  computeItemized,
+  type AdjustmentMode,
+  type AdjustmentSplitType,
+  type AdjustmentType,
+  type ItemizedAdjustmentBreakdown,
+  type ItemizedAdjustmentInput,
+  type ItemizedAssignmentInput,
+  type ItemizedInput,
+  type ItemizedItemBreakdown,
+  type ItemizedItemInput,
+  type ItemizedResult,
+} from "./itemized";

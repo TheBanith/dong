@@ -60,9 +60,37 @@ const dateString = z
 
 export const SPLIT_METHOD_VALUES = ["EQUAL", "SHARES", "PERCENT", "EXACT", "ITEMIZED"] as const;
 
-export const expenseBodySchema = z.object({
+export const ADJUSTMENT_TYPE_VALUES = ["DISCOUNT", "SERVICE", "TAX", "TIP"] as const;
+export const ADJUSTMENT_MODE_VALUES = ["PERCENT", "FIXED"] as const;
+export const ADJUSTMENT_SPLIT_TYPE_VALUES = ["PROPORTIONAL", "EQUAL"] as const;
+
+/** Integer ≥ 1 from a JSON number or digit string (item quantity). */
+const quantityValue = z.union([z.number(), z.string()]).transform((value, ctx) => {
+  const parsed = typeof value === "number" ? value : Number(normalizeDigits(value.trim()));
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    ctx.addIssue({ code: "custom", message: "quantity_invalid" });
+    return z.NEVER;
+  }
+  return parsed;
+});
+
+/** Permille integer from a JSON number or digit string. Only the shape is
+ *  checked here; the 0..1000 range is the finance module's call
+ *  (INVALID_ADJUSTMENT, 422 — same split as PERCENT sums in Phase 3). */
+const permilleValue = z.union([z.number(), z.string()]).transform((value, ctx) => {
+  const parsed = typeof value === "number" ? value : Number(normalizeDigits(value.trim()));
+  if (!Number.isInteger(parsed)) {
+    ctx.addIssue({ code: "custom", message: "value_permille_invalid" });
+    return z.NEVER;
+  }
+  return parsed;
+});
+
+const expenseBodyObject = z.object({
   description: z.string().trim().min(1, "description_required").max(1000),
-  total_amount: tomanAmount,
+  // Optional at the schema level: required for the simple methods, while
+  // ITEMIZED computes the total server-side (a sent total must match it).
+  total_amount: tomanAmount.optional(),
   expense_date: dateString,
   category_id: uuidString.nullable().optional(),
   // CLARIFY C4: the note is capped at 500 characters.
@@ -80,12 +108,60 @@ export const expenseBodySchema = z.object({
         amount: tomanAmount.optional(),
       }),
     )
-    .min(1, "participants_required"),
+    .optional(),
+  // ITEMIZED only (financial-rules §4.1, api-spec example shape). The
+  // 100-item cap (C4) is enforced in the service (422 LIMIT_EXCEEDED).
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, "item_name_required").max(200),
+        line_total: tomanAmount,
+        quantity: quantityValue.optional(),
+        assignments: z
+          .array(z.object({ member_id: uuidString, weight: tomanAmount }))
+          .min(1, "assignments_required"),
+      }),
+    )
+    .optional(),
+  adjustments: z
+    .array(
+      z.object({
+        type: z.enum(ADJUSTMENT_TYPE_VALUES),
+        mode: z.enum(ADJUSTMENT_MODE_VALUES),
+        value_permille: permilleValue.optional(),
+        value: tomanAmount.optional(),
+        split_type: z.enum(ADJUSTMENT_SPLIT_TYPE_VALUES),
+      }),
+    )
+    .optional(),
 });
 
-export const expenseUpdateSchema = expenseBodySchema.extend({
-  expected_version: z.number().int().min(1),
-});
+/** Per-method required fields: the split method decides the body shape. */
+function refineExpenseBody(
+  body: z.infer<typeof expenseBodyObject>,
+  ctx: z.RefinementCtx,
+): void {
+  if (body.split_method === "ITEMIZED") {
+    if (!body.items || body.items.length === 0) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: "items_required" });
+    }
+    return;
+  }
+  if (body.total_amount === undefined) {
+    ctx.addIssue({ code: "custom", path: ["total_amount"], message: "total_required" });
+  }
+  if (!body.participants || body.participants.length === 0) {
+    ctx.addIssue({ code: "custom", path: ["participants"], message: "participants_required" });
+  }
+}
+
+export const expenseBodySchema = expenseBodyObject.superRefine(refineExpenseBody);
+
+export const expenseUpdateSchema = expenseBodyObject
+  .extend({
+    expected_version: z.number().int().min(1),
+  })
+  .superRefine(refineExpenseBody);
 
 export type ExpenseBody = z.infer<typeof expenseBodySchema>;
 export type ExpenseUpdateBody = z.infer<typeof expenseUpdateSchema>;

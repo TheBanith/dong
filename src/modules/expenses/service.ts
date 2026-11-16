@@ -7,9 +7,14 @@ import { t } from "@/i18n";
 import { ApiError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import {
+  computeItemized,
   computeSimpleSplit,
   DEFAULT_MAX_EXPENSE_TOTAL,
   FinanceError,
+  type AdjustmentMode,
+  type AdjustmentSplitType,
+  type AdjustmentType,
+  type ItemizedResult,
   type MemberShare,
 } from "@/modules/finance";
 import { writeAuditEvent } from "@/modules/groups/audit";
@@ -44,8 +49,33 @@ export interface ExpenseParticipantInput {
   amount?: bigint;
 }
 
+export interface ExpenseItemAssignmentInput {
+  memberId: string;
+  weight: bigint;
+}
+
+export interface ExpenseItemInput {
+  name: string;
+  lineTotal: bigint;
+  /** Informational only (§4.1) — never affects the computation. */
+  quantity: number;
+  assignments: ExpenseItemAssignmentInput[];
+}
+
+export interface ExpenseAdjustmentInput {
+  type: AdjustmentType;
+  mode: AdjustmentMode;
+  valuePermille?: bigint;
+  valueAmount?: bigint;
+  splitType: AdjustmentSplitType;
+}
+
 export interface ExpenseInput {
   description: string;
+  /** For simple methods: the authoritative total. For ITEMIZED: the
+   *  client's optional expectation (0n = absent) — the server computes
+   *  the authoritative total via computeItemized and a non-zero sent
+   *  total must match it exactly. */
   totalAmount: bigint;
   /** YYYY-MM-DD (Gregorian storage; Jalali lives in the UI — ADR-010). */
   expenseDate: string;
@@ -54,6 +84,10 @@ export interface ExpenseInput {
   splitMethod: SplitMethod;
   payers: ExpensePayerInput[];
   participants: ExpenseParticipantInput[];
+  /** ITEMIZED only. */
+  items?: ExpenseItemInput[];
+  /** ITEMIZED only. */
+  adjustments?: ExpenseAdjustmentInput[];
 }
 
 export interface PublicPayer {
@@ -64,6 +98,37 @@ export interface PublicPayer {
 export interface PublicSplit {
   member_id: string;
   share_amount: number;
+}
+
+export interface PublicItemAssignment {
+  member_id: string;
+  weight: number;
+}
+
+export interface PublicExpenseItem {
+  name: string;
+  line_total: number;
+  quantity: number;
+  assignments: PublicItemAssignment[];
+  /** This item's per-member shares, recomputed by the finance module. */
+  shares: PublicSplit[];
+}
+
+export interface PublicExpenseAdjustment {
+  type: string;
+  mode: string;
+  value_permille: number | null;
+  value: number | null;
+  split_type: string;
+  computed_amount: number;
+}
+
+/** The §4.3-style breakdown attached to ITEMIZED detail/preview responses. */
+export interface PublicItemizedBreakdown {
+  subtotal: number;
+  net: number;
+  items: PublicExpenseItem[];
+  adjustments: (PublicExpenseAdjustment & { deltas: PublicSplit[] })[];
 }
 
 export interface PublicExpense {
@@ -82,6 +147,10 @@ export interface PublicExpense {
   updated_at: string;
   payers: PublicPayer[];
   splits: PublicSplit[];
+  /** ITEMIZED detail only: the stored items with per-item shares. */
+  items?: PublicExpenseItem[];
+  /** ITEMIZED detail only: the stored adjustments with computed amounts. */
+  adjustments?: PublicExpenseAdjustment[];
 }
 
 export interface PublicExpenseVersion {
@@ -102,6 +171,21 @@ export interface ExpenseSnapshot {
   note: string | null;
   payers: { member_id: string; amount: string }[];
   splits: { member_id: string; share_amount: string }[];
+  /** ITEMIZED only: the full item/adjustment content of this version. */
+  items?: {
+    name: string;
+    line_total: string;
+    quantity: number;
+    assignments: { member_id: string; weight: string }[];
+  }[];
+  adjustments?: {
+    type: string;
+    mode: string;
+    value_permille: number | null;
+    value: string | null;
+    split_type: string;
+    computed_amount: string;
+  }[];
 }
 
 interface ExpenseRow {
@@ -149,8 +233,21 @@ function financeToApiError(err: FinanceError): ApiError {
       return new ApiError("INVALID_WEIGHTS", t("errors.validationFailed"), 422);
     case "INVALID_AMOUNT":
       return new ApiError("INVALID_AMOUNT", t("errors.validationFailed"), 422);
+    case "DUPLICATE_ADJUSTMENT":
+      return new ApiError("DUPLICATE_ADJUSTMENT", t("errors.duplicateAdjustment"), 422);
+    case "INVALID_ADJUSTMENT":
+      return new ApiError("INVALID_ADJUSTMENT", t("errors.invalidAdjustment"), 422);
+    case "DISCOUNT_EXCEEDS_SUBTOTAL":
+      return new ApiError(
+        "DISCOUNT_EXCEEDS_SUBTOTAL",
+        t("errors.discountExceedsSubtotal"),
+        422,
+      );
+    case "NEGATIVE_NET_SHARE":
+      return new ApiError("NEGATIVE_NET_SHARE", t("errors.negativeNetShare"), 422);
     default:
-      // EMPTY_PARTICIPANTS / DUPLICATE_MEMBER are request-shape problems.
+      // EMPTY_PARTICIPANTS / DUPLICATE_MEMBER / EMPTY_ITEMS are
+      // request-shape problems.
       return new ApiError("VALIDATION_FAILED", t("errors.validationFailed"), 400);
   }
 }
@@ -172,6 +269,51 @@ function computeSplits(input: ExpenseInput): MemberShare[] {
     if (err instanceof FinanceError) throw financeToApiError(err);
     throw err;
   }
+}
+
+/** The outcome of the finance computation for one expense write. */
+interface ComputedExpense {
+  /** The authoritative total: the client's for simple methods, the
+   *  finance module's computed total for ITEMIZED. */
+  totalAmount: bigint;
+  splits: MemberShare[];
+  itemized: ItemizedResult | null;
+}
+
+/** CLARIFY C4: at most 100 item rows per expense. */
+const MAX_ITEMS_PER_EXPENSE = 100;
+
+function computeExpense(input: ExpenseInput): ComputedExpense {
+  if (input.splitMethod !== "ITEMIZED") {
+    return { totalAmount: input.totalAmount, splits: computeSplits(input), itemized: null };
+  }
+  if (!input.items || input.items.length === 0) {
+    throw new ApiError("VALIDATION_FAILED", t("errors.validationFailed"), 400, {
+      items: "items_required",
+    });
+  }
+  if (input.items.length > MAX_ITEMS_PER_EXPENSE) {
+    throw new ApiError("LIMIT_EXCEEDED", t("errors.limitExceeded"), 422);
+  }
+  let result: ItemizedResult;
+  try {
+    result = computeItemized({
+      items: input.items,
+      adjustments: input.adjustments,
+      maxTotal: maxExpenseTotal(),
+    });
+  } catch (err) {
+    if (err instanceof FinanceError) throw financeToApiError(err);
+    throw err;
+  }
+  // A client-sent total is an expectation only: it must match the
+  // computed total exactly (api-spec: the response total is computed).
+  if (input.totalAmount !== 0n && input.totalAmount !== result.total) {
+    throw new ApiError("SUM_MISMATCH", t("errors.sumMismatch"), 422, {
+      total_amount: "total_does_not_match_computed",
+    });
+  }
+  return { totalAmount: result.total, splits: result.shares, itemized: result };
 }
 
 /**
@@ -222,8 +364,9 @@ async function assertCategoryUsable(
   }
 }
 
-/** financial-rules §5: Σ payers = total, validated only (never computed). */
-function assertPayerSum(input: ExpenseInput): void {
+/** financial-rules §5: Σ payers = total, validated only (never computed).
+ *  For ITEMIZED the total is the finance module's computed total. */
+function assertPayerSum(input: ExpenseInput, totalAmount: bigint): void {
   const seen = new Set<string>();
   let sum = 0n;
   for (const payer of input.payers) {
@@ -240,7 +383,7 @@ function assertPayerSum(input: ExpenseInput): void {
     }
     sum += payer.amount;
   }
-  if (sum !== input.totalAmount) {
+  if (sum !== totalAmount) {
     throw new ApiError("PAYER_SUM_MISMATCH", t("errors.payerSumMismatch"), 422);
   }
 }
@@ -250,27 +393,56 @@ async function validateExpenseDomain(
   client: PoolClient,
   groupId: string,
   input: ExpenseInput,
-): Promise<MemberShare[]> {
+): Promise<ComputedExpense> {
+  // For ITEMIZED the participants are the union of the item assignees.
+  const participantIds =
+    input.splitMethod === "ITEMIZED"
+      ? (input.items ?? []).flatMap((item) => item.assignments.map((a) => a.memberId))
+      : input.participants.map((p) => p.memberId);
   await assertMembersParticipable(client, groupId, [
     ...input.payers.map((p) => p.memberId),
-    ...input.participants.map((p) => p.memberId),
+    ...participantIds,
   ]);
   await assertCategoryUsable(client, groupId, input.categoryId);
-  assertPayerSum(input);
-  return computeSplits(input);
+  const computed = computeExpense(input);
+  assertPayerSum(input, computed.totalAmount);
+  return computed;
 }
 
-function buildSnapshot(input: ExpenseInput, splits: MemberShare[]): ExpenseSnapshot {
-  return {
+function buildSnapshot(input: ExpenseInput, computed: ComputedExpense): ExpenseSnapshot {
+  const snapshot: ExpenseSnapshot = {
     description: input.description,
-    total_amount: input.totalAmount.toString(),
+    total_amount: computed.totalAmount.toString(),
     split_method: input.splitMethod,
     expense_date: input.expenseDate,
     category_id: input.categoryId,
     note: input.note,
     payers: input.payers.map((p) => ({ member_id: p.memberId, amount: p.amount.toString() })),
-    splits: splits.map((s) => ({ member_id: s.memberId, share_amount: s.share.toString() })),
+    splits: computed.splits.map((s) => ({
+      member_id: s.memberId,
+      share_amount: s.share.toString(),
+    })),
   };
+  if (computed.itemized) {
+    snapshot.items = (input.items ?? []).map((item) => ({
+      name: item.name,
+      line_total: item.lineTotal.toString(),
+      quantity: item.quantity,
+      assignments: item.assignments.map((a) => ({
+        member_id: a.memberId,
+        weight: a.weight.toString(),
+      })),
+    }));
+    snapshot.adjustments = computed.itemized.adjustments.map((adj) => ({
+      type: adj.type,
+      mode: adj.mode,
+      value_permille: adj.valuePermille !== null ? Number(adj.valuePermille) : null,
+      value: adj.valueAmount !== null ? adj.valueAmount.toString() : null,
+      split_type: adj.splitType,
+      computed_amount: adj.computedAmount.toString(),
+    }));
+  }
+  return snapshot;
 }
 
 async function loadPayersSplits(
@@ -360,6 +532,171 @@ async function insertChildren(
   }
 }
 
+/** Persists items, assignments and adjustments for an ITEMIZED expense;
+ *  computed_amount comes from the finance breakdown (pipeline order). */
+async function insertItemizedChildren(
+  client: PoolClient,
+  groupId: string,
+  expenseId: string,
+  input: ExpenseInput,
+  itemized: ItemizedResult,
+): Promise<void> {
+  const items = input.items ?? [];
+  for (const [index, item] of items.entries()) {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO expense_items (expense_id, group_id, name, line_total, quantity, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [expenseId, groupId, item.name, item.lineTotal.toString(), item.quantity, index],
+    );
+    const itemId = rows[0].id;
+    for (const assignment of item.assignments) {
+      await client.query(
+        `INSERT INTO expense_item_assignments (item_id, expense_id, group_id, member_id, weight)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [itemId, expenseId, groupId, assignment.memberId, assignment.weight.toString()],
+      );
+    }
+  }
+  for (const adj of itemized.adjustments) {
+    await client.query(
+      `INSERT INTO expense_adjustments
+         (expense_id, group_id, type, mode, value_permille, value_amount, split_type, computed_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        expenseId,
+        groupId,
+        adj.type,
+        adj.mode,
+        adj.valuePermille !== null ? Number(adj.valuePermille) : null,
+        adj.valueAmount !== null ? adj.valueAmount.toString() : null,
+        adj.splitType,
+        adj.computedAmount.toString(),
+      ],
+    );
+  }
+}
+
+/** Removes the itemized children (edit replaces them atomically; the
+ *  prior content is preserved in expense_versions). */
+async function deleteItemizedChildren(client: PoolClient, expenseId: string): Promise<void> {
+  await client.query("DELETE FROM expense_item_assignments WHERE expense_id = $1", [expenseId]);
+  await client.query("DELETE FROM expense_items WHERE expense_id = $1", [expenseId]);
+  await client.query("DELETE FROM expense_adjustments WHERE expense_id = $1", [expenseId]);
+}
+
+/** Loads the stored itemized content of an expense (input-shaped items +
+ *  the stored adjustment rows with their computed amounts). */
+async function loadItemizedChildren(
+  client: PoolClient,
+  expenseId: string,
+): Promise<{
+  items: ExpenseItemInput[];
+  adjustments: ExpenseAdjustmentInput[];
+  computedAmounts: Map<string, bigint>;
+}> {
+  const { rows: itemRows } = await client.query<{
+    id: string;
+    name: string;
+    line_total: string;
+    quantity: number;
+  }>(
+    `SELECT id, name, line_total::text AS line_total, quantity
+       FROM expense_items WHERE expense_id = $1 ORDER BY sort_order ASC, created_at ASC`,
+    [expenseId],
+  );
+  const items: ExpenseItemInput[] = [];
+  for (const row of itemRows) {
+    const { rows: assignmentRows } = await client.query<{ member_id: string; weight: string }>(
+      `SELECT member_id, weight::text AS weight FROM expense_item_assignments
+        WHERE item_id = $1 ORDER BY member_id ASC`,
+      [row.id],
+    );
+    items.push({
+      name: row.name,
+      lineTotal: BigInt(row.line_total),
+      quantity: row.quantity,
+      assignments: assignmentRows.map((a) => ({
+        memberId: a.member_id,
+        weight: BigInt(a.weight),
+      })),
+    });
+  }
+  const { rows: adjustmentRows } = await client.query<{
+    type: AdjustmentType;
+    mode: AdjustmentMode;
+    value_permille: number | null;
+    value_amount: string | null;
+    split_type: AdjustmentSplitType;
+    computed_amount: string;
+  }>(
+    `SELECT type, mode, value_permille, value_amount::text AS value_amount, split_type,
+            computed_amount::text AS computed_amount
+       FROM expense_adjustments WHERE expense_id = $1`,
+    [expenseId],
+  );
+  const computedAmounts = new Map<string, bigint>();
+  const adjustments = adjustmentRows.map((row) => {
+    computedAmounts.set(row.type, BigInt(row.computed_amount));
+    return {
+      type: row.type,
+      mode: row.mode,
+      valuePermille: row.value_permille !== null ? BigInt(row.value_permille) : undefined,
+      valueAmount: row.value_amount !== null ? BigInt(row.value_amount) : undefined,
+      splitType: row.split_type,
+    };
+  });
+  return { items, adjustments, computedAmounts };
+}
+
+/**
+ * Recomputes the itemized breakdown from stored (or input) content via
+ * the finance module and shapes it for API responses. The breakdown is a
+ * pure function of the content, so it can never drift from the persisted
+ * splits. `capToTotal` pins the cap check to the expense's own total so
+ * a later cap-config change cannot make a stored expense unreadable.
+ */
+function toPublicItemized(
+  items: ExpenseItemInput[],
+  result: ItemizedResult,
+): PublicItemizedBreakdown {
+  return {
+    subtotal: Number(result.subtotal),
+    net: Number(result.net),
+    items: result.items.map((item, index) => ({
+      name: item.name,
+      line_total: Number(item.lineTotal),
+      quantity: items[index].quantity,
+      assignments: items[index].assignments.map((a) => ({
+        member_id: a.memberId,
+        weight: Number(a.weight),
+      })),
+      shares: item.shares.map((s) => ({ member_id: s.memberId, share_amount: Number(s.share) })),
+    })),
+    adjustments: result.adjustments.map((adj) => ({
+      type: adj.type,
+      mode: adj.mode,
+      value_permille: adj.valuePermille !== null ? Number(adj.valuePermille) : null,
+      value: adj.valueAmount !== null ? Number(adj.valueAmount) : null,
+      split_type: adj.splitType,
+      computed_amount: Number(adj.computedAmount),
+      deltas: adj.deltas.map((d) => ({ member_id: d.memberId, share_amount: Number(d.share) })),
+    })),
+  };
+}
+
+function recomputeItemized(
+  items: ExpenseItemInput[],
+  adjustments: ExpenseAdjustmentInput[],
+  totalCap: bigint,
+): ItemizedResult {
+  try {
+    return computeItemized({ items, adjustments, maxTotal: totalCap });
+  } catch (err) {
+    if (err instanceof FinanceError) throw financeToApiError(err);
+    throw err;
+  }
+}
+
 async function insertVersion(
   client: PoolClient,
   groupId: string,
@@ -400,7 +737,7 @@ export async function createExpense(
     );
     if (idem.kind === "replay") return { status: idem.status, body: idem.body };
 
-    const splits = await validateExpenseDomain(client, groupId, input);
+    const computed = await validateExpenseDomain(client, groupId, input);
 
     const { rows } = await client.query<ExpenseRow>(
       `INSERT INTO expenses
@@ -412,7 +749,7 @@ export async function createExpense(
         groupId,
         member.id,
         input.description,
-        input.totalAmount.toString(),
+        computed.totalAmount.toString(),
         input.splitMethod,
         input.expenseDate,
         input.categoryId,
@@ -420,8 +757,11 @@ export async function createExpense(
       ],
     );
     const expense = rows[0];
-    await insertChildren(client, groupId, expense.id, input, splits);
-    const snapshot = buildSnapshot(input, splits);
+    await insertChildren(client, groupId, expense.id, input, computed.splits);
+    if (computed.itemized) {
+      await insertItemizedChildren(client, groupId, expense.id, input, computed.itemized);
+    }
+    const snapshot = buildSnapshot(input, computed);
     await insertVersion(client, groupId, expense.id, 1, "CREATE", snapshot, member.id);
     await writeAuditEvent(client, {
       groupId,
@@ -430,7 +770,7 @@ export async function createExpense(
       eventType: "EXPENSE_CREATED",
       entityType: "expense",
       entityId: expense.id,
-      summary: { total_amount: input.totalAmount.toString(), split_method: input.splitMethod },
+      summary: { total_amount: computed.totalAmount.toString(), split_method: input.splitMethod },
     });
     const body = toPublicExpense(expense, await loadPayersSplits(client, expense.id));
     await completeIdempotent(client, userId, ctx.idempotencyKey, 201, body);
@@ -446,17 +786,24 @@ export async function previewExpense(
   groupId: string,
   input: ExpenseInput,
   clock: Clock = systemClock,
-): Promise<{ total_amount: number; splits: PublicSplit[] }> {
+): Promise<{
+  total_amount: number;
+  splits: PublicSplit[];
+  itemized?: PublicItemizedBreakdown;
+}> {
   assertExpenseDateAllowed(input.expenseDate, clock);
   return withUserTransaction(userId, async (client) => {
     await resolveMembership(client, groupId, userId);
-    const splits = await validateExpenseDomain(client, groupId, input);
+    const computed = await validateExpenseDomain(client, groupId, input);
     return {
-      total_amount: Number(input.totalAmount),
-      splits: splits.map((s) => ({
+      total_amount: Number(computed.totalAmount),
+      splits: computed.splits.map((s) => ({
         member_id: s.memberId,
         share_amount: Number(s.share),
       })),
+      ...(computed.itemized
+        ? { itemized: toPublicItemized(input.items ?? [], computed.itemized) }
+        : {}),
     };
   });
 }
@@ -583,7 +930,28 @@ export async function getExpense(
         throw expenseNotFound();
       }
     }
-    return toPublicExpense(expense, await loadPayersSplits(client, expense.id));
+    const body = toPublicExpense(expense, await loadPayersSplits(client, expense.id));
+    if (expense.split_method === "ITEMIZED") {
+      // The breakdown is a pure function of the stored content: recompute
+      // it via the finance module so it can never drift from the splits.
+      const stored = await loadItemizedChildren(client, expense.id);
+      const result = recomputeItemized(
+        stored.items,
+        stored.adjustments,
+        BigInt(expense.total_amount),
+      );
+      const breakdown = toPublicItemized(stored.items, result);
+      body.items = breakdown.items;
+      body.adjustments = breakdown.adjustments.map((adj) => ({
+        type: adj.type,
+        mode: adj.mode,
+        value_permille: adj.value_permille,
+        value: adj.value,
+        split_type: adj.split_type,
+        computed_amount: adj.computed_amount,
+      }));
+    }
+    return body;
   });
 }
 
@@ -613,7 +981,7 @@ export async function updateExpense(
       throw new ApiError("VERSION_CONFLICT", t("errors.versionConflict"), 409);
     }
 
-    const splits = await validateExpenseDomain(client, groupId, input);
+    const computed = await validateExpenseDomain(client, groupId, input);
     const newVersion = expense.current_version + 1;
     const { rows } = await client.query<ExpenseRow>(
       `UPDATE expenses
@@ -625,7 +993,7 @@ export async function updateExpense(
         expenseId,
         groupId,
         input.description,
-        input.totalAmount.toString(),
+        computed.totalAmount.toString(),
         input.splitMethod,
         input.expenseDate,
         input.categoryId,
@@ -635,8 +1003,12 @@ export async function updateExpense(
     );
     await client.query("DELETE FROM expense_payers WHERE expense_id = $1", [expenseId]);
     await client.query("DELETE FROM expense_splits WHERE expense_id = $1", [expenseId]);
-    await insertChildren(client, groupId, expenseId, input, splits);
-    const snapshot = buildSnapshot(input, splits);
+    await insertChildren(client, groupId, expenseId, input, computed.splits);
+    await deleteItemizedChildren(client, expenseId);
+    if (computed.itemized) {
+      await insertItemizedChildren(client, groupId, expenseId, input, computed.itemized);
+    }
+    const snapshot = buildSnapshot(input, computed);
     await insertVersion(client, groupId, expenseId, newVersion, "UPDATE", snapshot, member.id);
     await writeAuditEvent(client, {
       groupId,
@@ -645,7 +1017,7 @@ export async function updateExpense(
       eventType: "EXPENSE_UPDATED",
       entityType: "expense",
       entityId: expenseId,
-      summary: { version: newVersion, total_amount: input.totalAmount.toString() },
+      summary: { version: newVersion, total_amount: computed.totalAmount.toString() },
     });
     const body = toPublicExpense(rows[0], await loadPayersSplits(client, expenseId));
     await completeIdempotent(client, userId, ctx.idempotencyKey, 200, body);
@@ -699,6 +1071,26 @@ export async function deleteExpense(
         share_amount: String(s.share_amount),
       })),
     };
+    if (expense.split_method === "ITEMIZED") {
+      const stored = await loadItemizedChildren(client, expenseId);
+      snapshot.items = stored.items.map((item) => ({
+        name: item.name,
+        line_total: item.lineTotal.toString(),
+        quantity: item.quantity,
+        assignments: item.assignments.map((a) => ({
+          member_id: a.memberId,
+          weight: a.weight.toString(),
+        })),
+      }));
+      snapshot.adjustments = stored.adjustments.map((adj) => ({
+        type: adj.type,
+        mode: adj.mode,
+        value_permille: adj.valuePermille !== undefined ? Number(adj.valuePermille) : null,
+        value: adj.valueAmount !== undefined ? adj.valueAmount.toString() : null,
+        split_type: adj.splitType,
+        computed_amount: (stored.computedAmounts.get(adj.type) as bigint).toString(),
+      }));
+    }
     await insertVersion(client, groupId, expenseId, newVersion, "DELETE", snapshot, member.id);
     await writeAuditEvent(client, {
       groupId,
