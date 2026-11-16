@@ -163,6 +163,30 @@ describe("one-time token semantics", () => {
     });
   });
 
+  it("registration link lives exactly 30 minutes (DEC-2026-11-16-C)", async () => {
+    const clock = new FixedClock(new Date("2026-11-16T00:00:00Z"));
+    const fresh = await tokens.issueToken({
+      purpose: "REGISTER",
+      email: "within@example.com",
+      clock,
+    });
+    clock.advance(29 * 60 * 1000);
+    await expect(tokens.consumeToken(fresh.raw, "REGISTER", clock)).resolves.toMatchObject({
+      email: "within@example.com",
+    });
+
+    const clock2 = new FixedClock(new Date("2026-11-16T00:00:00Z"));
+    const stale = await tokens.issueToken({
+      purpose: "REGISTER",
+      email: "beyond@example.com",
+      clock: clock2,
+    });
+    clock2.advance(30 * 60 * 1000 + 1000);
+    await expect(tokens.consumeToken(stale.raw, "REGISTER", clock2)).rejects.toMatchObject({
+      code: "TOKEN_EXPIRED",
+    });
+  });
+
   it("rejects a reused token with TOKEN_USED", async () => {
     const issued = await tokens.issueToken({ purpose: "REGISTER", email: "once@example.com" });
     await tokens.consumeToken(issued.raw, "REGISTER");

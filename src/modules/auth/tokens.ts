@@ -14,12 +14,13 @@ import { ApiError } from "@/lib/errors";
  * Raw tokens are 32 random bytes (base64url); the database stores only the
  * SHA-256 hash. Tokens are single-use and scoped per purpose.
  *
- * TTLs: REGISTER 24h (registration link), PASSWORD_RESET 1h, INVITE 7d.
- * NOTE: specs/001-auth-users/spec.md AUTH-3 mentions a 30-minute link TTL;
- * api-spec + the Phase 1 brief win (24h) — conflict recorded in PHASE1-REPORT.md.
+ * TTLs: REGISTER 30 min (registration link), PASSWORD_RESET 1h, INVITE 7d.
+ * The REGISTER TTL follows spec.md §5.1 / AUTH-3 (30 minutes) per the owner's
+ * decision DEC-2026-11-16-C, which supersedes plan.md §5 (24h); Phase 1
+ * initially shipped 24h — see PHASE1-REPORT.md conflicts.
  */
 export const TOKEN_TTL_MS: Record<AuthTokenPurpose, number> = {
-  REGISTER: 24 * 60 * 60 * 1000,
+  REGISTER: 30 * 60 * 1000,
   PASSWORD_RESET: 60 * 60 * 1000,
   INVITE: 7 * 24 * 60 * 60 * 1000,
 };
