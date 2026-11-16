@@ -18,13 +18,22 @@ export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly fields?: Record<string, string>;
+  /** Extra response headers (e.g. Retry-After on 429 RATE_LIMITED). */
+  readonly headers?: Record<string, string>;
 
-  constructor(code: string, message: string, status = 400, fields?: Record<string, string>) {
+  constructor(
+    code: string,
+    message: string,
+    status = 400,
+    fields?: Record<string, string>,
+    headers?: Record<string, string>,
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
     this.fields = fields;
+    this.headers = headers;
   }
 
   toBody(request_id: string): ApiErrorBody {
