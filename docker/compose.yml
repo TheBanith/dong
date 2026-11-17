@@ -49,6 +49,18 @@ services:
     # is a placeholder process until pg-boss jobs land in Phase 1.
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-dong}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-dong_dev}
+      # Email (ADR-002): the worker is the only email sender. Provider
+      # credentials live in the server .env (mode 600, never committed);
+      # empty values select the Fake adapter inside the app.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      SENDPULSE_API_KEY: ${SENDPULSE_API_KEY:-}
+      SENDPULSE_FROM_EMAIL: ${SENDPULSE_FROM_EMAIL:-}
+      SENDPULSE_FROM_NAME: ${SENDPULSE_FROM_NAME:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAILJET_API_KEY: ${MAILJET_API_KEY:-}
+      MAILJET_API_SECRET: ${MAILJET_API_SECRET:-}
+      MAILJET_FROM_EMAIL: ${MAILJET_FROM_EMAIL:-}
+      MAILJET_FROM_NAME: ${MAILJET_FROM_NAME:-}
     depends_on:
       postgres:
         condition: service_healthy
