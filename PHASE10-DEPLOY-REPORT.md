@@ -202,13 +202,10 @@ rsync/large transfers would pass through it.
 
 ## Still pending (unchanged, owner-side)
 
-- **Mailjet keys (T1.9)** — until `MAILJET_API_KEY` /
-  `MAILJET_API_SECRET` / `MAIL_FROM` are entered into the server
-  `.env` (secure channel only) and the stack restarted, email runs
-  on the Fake adapter: outbox rows are written and marked sent, but
-  nothing reaches a mailbox, so **public self-registration cannot
-  complete** (the confirmation link never arrives). Everything else
-  works.
+- ~~**Mailjet keys (T1.9)**~~ — **superseded 2026-11-17**: Mailjet
+  refused activation twice; the provider is now SendPulse and T1.9 is
+  closed server-side (see the T1.9 addendum at the end of this file).
+  Only the owner's inbox-arrival confirmation remains.
 - **Off-server backup destination** (owner's choice, see above).
 - Testcontainers suite has still never run; the VPS could now host
   it if ever wanted. Dark mode (T10.5, optional) remains skipped.
@@ -252,3 +249,74 @@ correctly, no impact on the running stack.)
 `href="/privacy"` in the HTML; `/login`, `/register`, `/privacy`
 → 200 (privacy page renders «حریم خصوصی» and the ۲۶ آبان ۱۴۰۵ date);
 `/api/health` → `{"status":"ok","db":"up"}`.
+
+## Addendum — 2026-11-17: SendPulse adapter + T1.9 deliverability ✅ (server-side)
+
+**Background.** Mailjet refused account activation twice (compliance,
+no reason given) — a closed chapter. The owner registered with
+SendPulse (runner-up in `EMAIL-PROVIDER-RESEARCH.md`), authenticated
+the domain `dong.cestmoi.ir` (DKIM/SPF/DMARC TXT records in Cloudflare,
+all green in the SendPulse dashboard and verified independently over
+public DNS), added the sender `no-reply@dong.cestmoi.ir`, and generated
+a single SMTP API key, which was entered into the server `.env` over
+SSH (never committed, never printed in logs or reports).
+
+**Adapter** (commit `9295833` "Add SendPulse email adapter (T1.9)").
+New `SendPulseEmailAdapter` in `src/adapters/email/sendpulse.ts`,
+behind the existing `EmailAdapter` interface (ADR-002); the Mailjet
+adapter is untouched and simply unselected. Per SendPulse's official
+API docs (OpenAPI spec at api.sendpulse.com, read 2026-11-17): the
+static API key is sent directly as `Authorization: Bearer <key>` to
+`POST https://api.sendpulse.com/smtp/emails` — no OAuth exchange. Body:
+`{ email: { html, text, subject, from: { name, email }, to: [{ email }] } }`
+with `html` Base64-encoded (the API requires the html+text pair; the
+HTML part is built from Dong's text templates — escaped, URLs
+linkified, RTL wrapper). Non-200 responses and `result: false` throw,
+so the outbox retry/backoff/DEAD policy applies unchanged. Selection:
+`EMAIL_PROVIDER` pins `sendpulse` | `mailjet`; unset keeps the
+configured-provider order (SendPulse → Mailjet → Fake). Sender:
+`MAIL_FROM`, falling back to `SENDPULSE_FROM_EMAIL` /
+`SENDPULSE_FROM_NAME` (default «دنگ»).
+
+**Bug found on the way:** `docker/compose.yml` passed only
+`DATABASE_URL` to the worker container, so *no* email provider could
+ever have been configured in production. The worker service now
+receives the email env vars (`EMAIL_PROVIDER`, `SENDPULSE_*`,
+`MAIL_FROM`, `MAILJET_*`) from the server `.env`.
+
+**Env set on the server** (`.env` edited in place, mode 600 kept):
+`EMAIL_PROVIDER=sendpulse`, `SENDPULSE_API_KEY=<secret>`,
+`SENDPULSE_FROM_EMAIL=no-reply@dong.cestmoi.ir`,
+`SENDPULSE_FROM_NAME=دنگ`. Placeholders only in `.env.example`.
+
+**Tests:** build, typecheck, lint green; vitest **297 passed / 1
+skipped** (Testcontainers skip, as ever) — including new unit tests
+with mocked fetch for the direct-Bearer request shape, Base64 HTML,
+error handling, env config, and provider selection. (Local Postgres
+had been wiped by a VM reset again; restored via
+`scripts/setup-db.sql` + `npm run db:migrate` before the run.)
+
+**Deploy:** rsync to `/opt/dong` (`.env` excluded) +
+`scripts/deploy.sh` → `== deploy OK ==`; app and worker containers
+recreated; worker env verified in-container (provider, sender, key
+present — length-checked only); worker started cleanly.
+
+**Live verification (T1.9):**
+- Pre-flight from the VPS: `GET /smtp/emails/total` with the key →
+  `{"total":0}`; `GET /smtp/senders` → `["no-reply@dong.cestmoi.ir"]`
+  — the key authenticates and the sender is registered.
+- Trigger: `POST https://dong.cestmoi.ir/api/v1/auth/register/request`
+  for the owner's email. (The sandbox's POST timed out locally, but
+  the request landed — judged by the outbox, per anti-enumeration.)
+- Outbox row created 2026-11-17 14:09:44 UTC → **SENT at 14:09:50
+  UTC, attempts 0, no error**; worker log: `email outbox batch
+  processed {claimed:1, sent:1, failed:0, dead:0}`.
+- SendPulse counter afterwards: `{"total":1}` — the provider accepted
+  exactly this one message through the account.
+- Registration was deliberately NOT completed and no password set —
+  that is the owner's step from the emailed link.
+
+**Remaining:** inbox arrival at the owner's Gmail is the only
+unverified hop (owner confirmation). Public self-registration is now
+functionally open: confirmation emails are really delivered by
+SendPulse from `no-reply@dong.cestmoi.ir`.
