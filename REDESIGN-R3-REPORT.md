@@ -147,3 +147,14 @@ view mode when `currentVersion` changes.
   visualization — as scoped in the R1/R2 reports.
 - The picker is a month grid only (no year-jump dropdown); fine for
   expense dates near today, revisit if back-dating far becomes common.
+
+## Deployment addendum (2026-11-17)
+
+Commit `fc023a4` deployed to production the same day: repo rsynced to
+`/opt/dong` (`.env`, `node_modules`, `backups` excluded — the server
+`.env` was never touched) and `scripts/deploy.sh` run on the VPS; it
+ended with `== deploy OK ==` (no new migrations in this release,
+UI-only; app + worker containers recreated; server-side smoke tests
+passed: HTTP → 308 redirect, HTTPS `/api/health` ok).
+Verified independently from outside: `https://dong.cestmoi.ir` returns
+200 and `/api/health` → `{"status":"ok","db":"up"}`.
