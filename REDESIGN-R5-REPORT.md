@@ -137,3 +137,22 @@ Verified independently from outside: `https://dong.cestmoi.ir` returns
 PWA icon `https://dong.cestmoi.ir/icons/icon-512.png` returns 200
 (`image/png`, 97,763 bytes — the exact deployed file, replacing the
 R4 icon's 105,544 bytes).
+
+## Rollback addendum (2026-11-17)
+
+After seeing the «کاشی» identity live, Hadi said "Don't like it" and
+asked for a rollback to the previous version. R5 commit `f23acfb` was
+reverted in commit `2100e58` (`git revert`, history preserved; the only
+conflict was this report's modify/delete, resolved by keeping the
+report as history). The reverted tree matches the fixes release
+`e428431` exactly for `src/`, `public/` and `scripts/` (empty diff);
+DEC-2026-11-17-C is kept in `docs/DECISIONS.md` with a rollback note.
+Unit tests on the reverted tree: 309 passed / 1 skipped (baseline).
+The rollback was deployed via the established rsync + `scripts/deploy.sh`
+route (server `.env` untouched, no migrations/env changes); app and
+worker containers recreated with 0 restarts. Verified from outside:
+`https://dong.cestmoi.ir` → 200, `/api/health` →
+`{"status":"ok","db":"up"}`, and
+`https://dong.cestmoi.ir/icons/icon-512.png` → 200 at **105,544 bytes**
+(the pre-R5 R4 icon, white «د» on teal), with no R5 tile markup in the
+served landing page. The «کاشی» identity is no longer live.
