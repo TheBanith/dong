@@ -110,3 +110,15 @@ Persian-first RTL, finance module untouched.
   for non-admin members (restore, like archive, is Admin+ only), and
   the dialog's focus trap is a Tab-cycle implementation (no focus
   restoration edge cases beyond returning focus to the opener).
+
+## Deployment addendum (2026-11-17)
+
+Commit `e428431` deployed to production (https://dong.cestmoi.ir) via
+rsync over the Tailscale SSH route (`.env`, `node_modules`, `backups`
+excluded; server `.env` untouched) and `scripts/deploy.sh`, which ended
+with `== deploy OK ==`: all migrations applied (no new migrations in
+this release), app + worker containers recreated, server-side smoke
+tests passed (HTTP → 308 redirect; HTTPS `/api/health` ok).
+Independent verification from outside: homepage → HTTP 200;
+`/api/health` → `{"status":"ok","db":"up"}`. This release adds the new
+category-unarchive API route; no env changes were involved.
