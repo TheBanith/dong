@@ -306,7 +306,7 @@ test("scenario 9: notifications badge + mark read, monthly report + CSV (BOM, Pe
   await expect(pageB.getByText(/ناهار گروهی/).first()).toBeVisible();
 
   await pageB.getByRole("button", { name: "خواندن همه" }).click();
-  await expect(pageB.getByText(/0\s+اعلان خوانده‌نشده/)).toBeVisible();
+  await expect(pageB.getByText(/۰\s+اعلان خوانده‌نشده/)).toBeVisible();
 
   // Monthly report (Jalali month of today): only the itemized expense is
   // left in the shared group (the simple one was soft-deleted in scen. 5).

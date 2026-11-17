@@ -4,17 +4,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { NOTIFICATION_TYPES } from "@/db/schema/notifications";
+import { Button } from "@/components/ui";
 import { t } from "@/i18n";
-import type {
-  NotificationPreferences,
-  NotificationType,
-} from "@/modules/notifications/service";
+import type { NotificationPreferences, NotificationType } from "@/modules/notifications/service";
 
 interface Props {
   initial: NotificationPreferences;
 }
-
-const primaryBtn = "rounded-lg bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50";
 
 /**
  * Notification preferences (T9.3): master switches + a per-type grid of
@@ -67,10 +63,10 @@ export default function NotificationPreferencesForm({ initial }: Props) {
     }
   }
 
-  const checkbox = "h-4 w-4 accent-teal-700";
+  const checkbox = "h-4 w-4 accent-accent";
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4">
+    <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card">
       <h2 className="text-lg font-semibold">{t("notifications.preferencesTitle")}</h2>
 
       <label className="flex items-center gap-2 text-sm">
@@ -94,7 +90,7 @@ export default function NotificationPreferencesForm({ initial }: Props) {
 
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-zinc-600">
+          <tr className="text-muted">
             <th className="py-1 text-start font-medium"></th>
             <th className="py-1 text-start font-medium">{t("notifications.inappColumn")}</th>
             <th className="py-1 text-start font-medium">{t("notifications.emailColumn")}</th>
@@ -102,7 +98,7 @@ export default function NotificationPreferencesForm({ initial }: Props) {
         </thead>
         <tbody>
           {NOTIFICATION_TYPES.map((type) => (
-            <tr key={type} className="border-t border-zinc-100">
+            <tr key={type} className="border-t border-border">
               <td className="py-2">{t(`notifications.types.${type}`)}</td>
               <td className="py-2">
                 <input
@@ -125,12 +121,12 @@ export default function NotificationPreferencesForm({ initial }: Props) {
         </tbody>
       </table>
 
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
-      {saved ? <p className="text-sm text-teal-800">{t("notifications.saved")}</p> : null}
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {saved ? <p className="text-sm text-success">{t("notifications.saved")}</p> : null}
       <div>
-        <button type="button" className={primaryBtn} disabled={busy} onClick={onSave}>
+        <Button type="button" className="text-sm" disabled={busy} onClick={onSave}>
           {t("common.save")}
-        </button>
+        </Button>
       </div>
     </section>
   );

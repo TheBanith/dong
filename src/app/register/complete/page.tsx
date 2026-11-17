@@ -12,11 +12,11 @@ export default async function RegisterCompletePage({
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
       <h1 className="text-2xl font-bold">{t("auth.completeTitle")}</h1>
-      <p className="text-zinc-600">{t("auth.completeHint")}</p>
+      <p className="text-muted">{t("auth.completeHint")}</p>
       {token ? (
         <RegisterCompleteForm token={token} />
       ) : (
-        <p className="rounded-lg bg-red-50 p-4 text-red-800">{t("auth.noToken")}</p>
+        <p className="rounded-card bg-danger-soft p-4 text-danger">{t("auth.noToken")}</p>
       )}
     </main>
   );

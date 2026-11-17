@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button, Input } from "@/components/ui";
 import { t } from "@/i18n";
 
 export default function CreateGroupForm() {
@@ -34,26 +35,21 @@ export default function CreateGroupForm() {
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span>{t("groups.name")}</span>
-        <input
+        <Input
           type="text"
           required
           maxLength={100}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="rounded-lg border border-zinc-300 px-3 py-2"
         />
       </label>
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-faint">
         {t("groups.currency")}: {t("groups.toman")}
       </p>
-      {error ? <p className="text-red-700">{error}</p> : null}
-      <button
-        type="submit"
-        disabled={busy}
-        className="rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
-      >
+      {error ? <p className="text-danger">{error}</p> : null}
+      <Button type="submit" disabled={busy}>
         {busy ? t("common.loading") : t("groups.create")}
-      </button>
+      </Button>
     </form>
   );
 }

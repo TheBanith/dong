@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { Button } from "@/components/ui";
 import { t } from "@/i18n";
 
 export default function AcceptInviteForm({ token }: { token: string }) {
@@ -36,8 +37,8 @@ export default function AcceptInviteForm({ token }: { token: string }) {
   if (groupId) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="rounded-lg bg-teal-50 p-4 text-teal-900">{t("invite.accepted")}</p>
-        <Link href={`/app/groups/${groupId}`} className="text-teal-800 underline">
+        <p className="rounded-card bg-accent-soft p-4">{t("invite.accepted")}</p>
+        <Link href={`/app/groups/${groupId}`} className="text-accent underline">
           {t("groups.title")} ←
         </Link>
       </div>
@@ -46,16 +47,11 @@ export default function AcceptInviteForm({ token }: { token: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-zinc-600">{t("invite.hint")}</p>
-      {error ? <p className="rounded-lg bg-red-50 p-4 text-red-800">{error}</p> : null}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onAccept}
-        className="rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
-      >
+      <p className="text-muted">{t("invite.hint")}</p>
+      {error ? <p className="rounded-card bg-danger-soft p-4 text-danger">{error}</p> : null}
+      <Button type="button" disabled={busy} onClick={onAccept}>
         {busy ? t("common.loading") : t("invite.accept")}
-      </button>
+      </Button>
     </div>
   );
 }

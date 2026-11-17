@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button } from "@/components/ui";
 import { t } from "@/i18n";
+import { toFaDigits } from "@/lib/digits";
 import type { PublicNotification } from "@/modules/notifications/service";
 
 interface Props {
@@ -12,9 +14,6 @@ interface Props {
   /** group_id → group name, for context in the cross-group list. */
   groupNames: Record<string, string>;
 }
-
-const btn = "rounded-lg border border-zinc-300 px-3 py-1 text-sm disabled:opacity-50";
-const primaryBtn = "rounded-lg bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50";
 
 function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat("fa-IR", {
@@ -65,58 +64,63 @@ export default function NotificationList({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-zinc-600">
-          {unread} {t("notifications.unreadCount")}
+        <p className="text-sm text-muted">
+          {toFaDigits(unread)} {t("notifications.unreadCount")}
         </p>
-        <button
+        <Button
           type="button"
-          className={primaryBtn}
+          className="text-sm"
           disabled={busy || unread === 0}
           onClick={() =>
-            markRead({ all: true }, () => setItems((xs) => xs.map((x) => ({ ...x, is_read: true }))))
+            markRead({ all: true }, () =>
+              setItems((xs) => xs.map((x) => ({ ...x, is_read: true }))),
+            )
           }
         >
           {t("notifications.markAllRead")}
-        </button>
+        </Button>
       </div>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
       {items.length === 0 ? (
-        <p className="text-zinc-600">{t("notifications.empty")}</p>
+        <p className="text-muted">{t("notifications.empty")}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((n) => (
             <li
               key={n.id}
-              className={`flex items-start justify-between gap-3 rounded-lg border px-4 py-3 ${
-                n.is_read ? "border-zinc-200" : "border-teal-300 bg-teal-50"
+              className={`flex items-start justify-between gap-3 rounded-card border px-4 py-3 shadow-card ${
+                n.is_read ? "border-border bg-surface" : "border-accent bg-accent-soft"
               }`}
             >
               <div className="flex flex-col gap-1">
                 <span className="font-medium">
                   {t(`notifications.types.${n.type}`)}
                   {groupNames[n.group_id] ? (
-                    <span className="text-sm font-normal text-zinc-600">
+                    <span className="text-sm font-normal text-muted">
                       {" "}
                       · {groupNames[n.group_id]}
                     </span>
                   ) : null}
                 </span>
-                <span className="text-sm text-zinc-700">{n.summary}</span>
-                <span className="text-xs text-zinc-500">{formatDateTime(n.created_at)}</span>
+                <span className="text-sm">{n.summary}</span>
+                <span className="text-xs text-faint">{formatDateTime(n.created_at)}</span>
               </div>
               {n.is_read ? null : (
-                <button
+                <Button
                   type="button"
-                  className={btn}
+                  variant="outline"
+                  size="sm"
                   disabled={busy}
                   onClick={() =>
                     markRead({ ids: [n.id] }, () =>
-                      setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, is_read: true } : x))),
+                      setItems((xs) =>
+                        xs.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)),
+                      ),
                     )
                   }
                 >
                   {t("notifications.markRead")}
-                </button>
+                </Button>
               )}
             </li>
           ))}

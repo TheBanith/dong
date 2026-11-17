@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button, Input } from "@/components/ui";
 import { t } from "@/i18n";
 
 export function AddCategoryForm({ groupId }: { groupId: string }) {
@@ -38,23 +39,18 @@ export function AddCategoryForm({ groupId }: { groupId: string }) {
     <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
       <label className="flex flex-col gap-1">
         <span>{t("categories.name")}</span>
-        <input
+        <Input
           type="text"
           required
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="rounded-lg border border-zinc-300 px-3 py-2"
         />
       </label>
-      <button
-        type="submit"
-        disabled={busy}
-        className="rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
-      >
+      <Button type="submit" disabled={busy}>
         {busy ? t("common.loading") : t("categories.add")}
-      </button>
-      {error ? <p className="w-full text-red-700">{error}</p> : null}
+      </Button>
+      {error ? <p className="w-full text-danger">{error}</p> : null}
     </form>
   );
 }
@@ -69,10 +65,11 @@ export function ArchiveCategoryButton({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
-    <button
+    <Button
       type="button"
       disabled={busy}
-      className="rounded-lg border border-zinc-300 px-3 py-1 text-sm disabled:opacity-50"
+      variant="outline"
+      size="sm"
       onClick={async () => {
         setBusy(true);
         await fetch(`/api/v1/groups/${groupId}/categories/${categoryId}/archive`, {
@@ -82,6 +79,6 @@ export function ArchiveCategoryButton({
       }}
     >
       {t("categories.archive")}
-    </button>
+    </Button>
   );
 }

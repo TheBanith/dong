@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import LogoutButtons from "@/components/auth/LogoutButtons";
 import CreateGroupForm from "@/components/groups/CreateGroupForm";
+import { Badge, buttonClassName } from "@/components/ui";
 import { t } from "@/i18n";
 import { toFaDigits } from "@/lib/digits";
 import { sessionFromCookies } from "@/modules/auth/guard";
@@ -31,11 +32,11 @@ export default async function AppPage() {
         <h1 className="text-2xl font-bold">{t("auth.appTitle")}</h1>
         <Link
           href="/app/notifications"
-          className="relative rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50"
+          className={buttonClassName({ variant: "outline", size: "sm", className: "relative" })}
         >
           {t("notifications.title")}
           {unreadCount > 0 ? (
-            <span className="absolute -top-2 -end-2 rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">
+            <span className="absolute -top-2 -end-2 rounded-full bg-danger px-1.5 py-0.5 text-xs font-bold text-on-danger">
               {toFaDigits(unreadCount)}
             </span>
           ) : null}
@@ -48,19 +49,19 @@ export default async function AppPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t("groups.title")}</h2>
         {groups.length === 0 ? (
-          <p className="text-zinc-600">{t("groups.noGroups")}</p>
+          <p className="text-muted">{t("groups.noGroups")}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {groups.map((g) => (
               <li key={g.id}>
                 <Link
                   href={`/app/groups/${g.id}`}
-                  className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-3 hover:bg-zinc-50"
+                  className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-3 shadow-card hover:bg-surface-raised"
                 >
                   <span className="font-medium">{g.name}</span>
-                  <span className="rounded-full bg-teal-50 px-2 py-0.5 text-sm text-teal-800">
+                  <Badge variant="accent" size="sm">
                     {t("groups.yourRole")}: {roleLabel(g.my_role ?? "MEMBER")}
-                  </span>
+                  </Badge>
                 </Link>
               </li>
             ))}
@@ -68,7 +69,7 @@ export default async function AppPage() {
         )}
       </section>
 
-      <section className="rounded-lg border border-zinc-200 p-4">
+      <section className="rounded-card border border-border bg-surface p-4 shadow-card">
         <h2 className="mb-3 text-lg font-semibold">{t("groups.create")}</h2>
         <CreateGroupForm />
       </section>

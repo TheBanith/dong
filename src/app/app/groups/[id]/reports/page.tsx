@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { systemClock } from "@/adapters/clock";
+import { Button, buttonClassName, Field, Select } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 import { ApiError } from "@/lib/errors";
@@ -16,9 +17,6 @@ type Props = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ year?: string; month?: string }>;
 };
-
-const inputCls = "rounded-lg border border-zinc-300 px-3 py-2 text-sm";
-const primaryBtn = "rounded-lg bg-teal-700 px-4 py-2 text-sm text-white";
 
 /**
  * Monthly report page (RPT-1, Phase 9): Jalali year/month picker,
@@ -44,12 +42,12 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
       return (
         <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
           <p>
-            <Link href={`/app/groups/${id}`} className="text-teal-800 underline">
+            <Link href={`/app/groups/${id}`} className="text-accent underline">
               ← {t("common.back")}
             </Link>
           </p>
           <h1 className="text-2xl font-bold">{t("reports.title")}</h1>
-          <p className="text-red-700">{err.message}</p>
+          <p className="text-danger">{err.message}</p>
         </main>
       );
     }
@@ -62,40 +60,35 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
-        <Link href={`/app/groups/${id}`} className="text-teal-800 underline">
+        <Link href={`/app/groups/${id}`} className="text-accent underline">
           ← {t("common.back")}
         </Link>
       </p>
       <h1 className="text-2xl font-bold">{t("reports.title")}</h1>
 
       <form method="get" className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          {t("reports.year")}
-          <select name="year" defaultValue={report.year} className={inputCls}>
+        <Field label={t("reports.year")} className="text-sm">
+          <Select name="year" defaultValue={report.year} className="text-sm">
             {years.map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("reports.month")}
-          <select name="month" defaultValue={report.month} className={inputCls}>
+          </Select>
+        </Field>
+        <Field label={t("reports.month")} className="text-sm">
+          <Select name="month" defaultValue={report.month} className="text-sm">
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
               <option key={m} value={m}>
                 {t(`reports.months.${m}`)}
               </option>
             ))}
-          </select>
-        </label>
-        <button type="submit" className={primaryBtn}>
+          </Select>
+        </Field>
+        <Button type="submit" className="text-sm">
           {t("reports.show")}
-        </button>
-        <a
-          href={csvHref}
-          className="rounded-lg border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-50"
-        >
+        </Button>
+        <a href={csvHref} className={buttonClassName({ variant: "outline", className: "text-sm" })}>
           {t("reports.downloadCsv")}
         </a>
       </form>
@@ -114,14 +107,14 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
       </section>
 
       {report.expense_count === 0 ? (
-        <p className="text-zinc-600">{t("reports.empty")}</p>
+        <p className="text-muted">{t("reports.empty")}</p>
       ) : (
         <>
           <section className="flex flex-col gap-3">
             <h2 className="text-lg font-semibold">{t("reports.byCategory")}</h2>
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-zinc-600">
+                <tr className="text-muted">
                   <th className="py-1 text-start font-medium">{t("reports.category")}</th>
                   <th className="py-1 text-start font-medium">{t("reports.amount")}</th>
                   <th className="py-1 text-start font-medium">{t("reports.count")}</th>
@@ -129,7 +122,7 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
               </thead>
               <tbody>
                 {report.categories.map((c) => (
-                  <tr key={c.category_id ?? "none"} className="border-t border-zinc-100">
+                  <tr key={c.category_id ?? "none"} className="border-t border-border">
                     <td className="py-2">{c.name ?? t("reports.noCategory")}</td>
                     <td className="py-2">{formatToman(c.total_amount)}</td>
                     <td className="py-2">{formatToman(c.expense_count)}</td>
@@ -143,7 +136,7 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
             <h2 className="text-lg font-semibold">{t("reports.byMember")}</h2>
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-zinc-600">
+                <tr className="text-muted">
                   <th className="py-1 text-start font-medium">{t("reports.member")}</th>
                   <th className="py-1 text-start font-medium">{t("reports.paid")}</th>
                   <th className="py-1 text-start font-medium">{t("reports.share")}</th>
@@ -151,7 +144,7 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
               </thead>
               <tbody>
                 {report.members.map((m) => (
-                  <tr key={m.member_id} className="border-t border-zinc-100">
+                  <tr key={m.member_id} className="border-t border-border">
                     <td className="py-2">{m.display_name}</td>
                     <td className="py-2">{formatToman(m.paid_total)}</td>
                     <td className="py-2">{formatToman(m.share_total)}</td>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button, Field, Input, Select } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, normalizeDigits } from "@/lib/digits";
 import { tryParseToman } from "@/modules/expenses/validation";
@@ -73,9 +74,6 @@ interface AdjustmentRow {
   value: string;
   splitType: "PROPORTIONAL" | "EQUAL";
 }
-
-const inputCls = "rounded-lg border border-zinc-300 px-3 py-2";
-const labelCls = "flex flex-col gap-1";
 
 function methodLabel(method: Method): string {
   if (method === "EQUAL") return t("expenses.methodEqual");
@@ -151,9 +149,7 @@ export default function ExpenseForm({
           name: item.name,
           lineTotal: String(item.line_total),
           quantity: String(item.quantity),
-          weights: Object.fromEntries(
-            item.assignments.map((a) => [a.member_id, String(a.weight)]),
-          ),
+          weights: Object.fromEntries(item.assignments.map((a) => [a.member_id, String(a.weight)])),
         }))
       : [{ name: "", lineTotal: "", quantity: "1", weights: {} }],
   );
@@ -172,9 +168,7 @@ export default function ExpenseForm({
           enabled: true,
           mode: adj.mode === "FIXED" ? "FIXED" : "PERCENT",
           value:
-            adj.mode === "FIXED"
-              ? String(adj.value ?? "")
-              : String((adj.value_permille ?? 0) / 10),
+            adj.mode === "FIXED" ? String(adj.value ?? "") : String((adj.value_permille ?? 0) / 10),
           splitType: adj.split_type === "EQUAL" ? "EQUAL" : "PROPORTIONAL",
         };
       }
@@ -360,106 +354,85 @@ export default function ExpenseForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <label className={labelCls}>
-        <span>{t("expenses.description")}</span>
-        <input
+      <Field label={t("expenses.description")}>
+        <Input
           type="text"
           required
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className={inputCls}
         />
-      </label>
+      </Field>
 
       {method !== "ITEMIZED" ? (
-        <label className={labelCls}>
-          <span>{t("expenses.amount")}</span>
-          <input
+        <Field label={t("expenses.amount")}>
+          <Input
             type="text"
             inputMode="numeric"
             required
             value={total}
             onChange={(e) => setTotal(e.target.value)}
-            className={inputCls}
           />
           {parsedTotal !== null ? (
-            <span className="text-sm text-zinc-600">
+            <span className="text-sm text-muted">
               {formatToman(parsedTotal)} {t("money.toman")}
             </span>
           ) : null}
-        </label>
+        </Field>
       ) : previewTotal !== null ? (
-        <p className="text-sm text-zinc-600">
+        <p className="text-sm text-muted">
           {t("expenses.computedTotal")}: {formatToman(BigInt(previewTotal))} {t("money.toman")}
         </p>
       ) : null}
 
       <div className="flex flex-wrap gap-4">
-        <label className={labelCls}>
-          <span>{t("expenses.date")}</span>
-          <input
+        <Field label={t("expenses.date")}>
+          <Input
             type="text"
             required
             placeholder="YYYY-MM-DD"
             dir="ltr"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className={inputCls}
           />
-        </label>
-        <label className={labelCls}>
-          <span>{t("expenses.category")}</span>
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className={inputCls}
-          >
+        </Field>
+        <Field label={t("expenses.category")}>
+          <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             <option value="">{t("expenses.noCategory")}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
       </div>
 
-      <label className={labelCls}>
-        <span>{t("expenses.note")}</span>
-        <input
-          type="text"
-          maxLength={500}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          className={inputCls}
-        />
-      </label>
+      <Field label={t("expenses.note")}>
+        <Input type="text" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
 
       <fieldset className="flex flex-col gap-2">
         <legend className="font-medium">{t("expenses.payers")}</legend>
         {payerRows.map((row, i) => (
           <div key={i} className="flex flex-wrap items-end gap-2">
-            <label className={labelCls}>
-              <span>{t("expenses.payer")}</span>
-              <select
+            <Field label={t("expenses.payer")}>
+              <Select
                 value={row.memberId}
                 onChange={(e) =>
                   setPayerRows((prev) =>
                     prev.map((r, j) => (j === i ? { ...r, memberId: e.target.value } : r)),
                   )
                 }
-                className={inputCls}
               >
                 {eligible.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.display_name}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className={labelCls}>
-              <span>{t("expenses.exactAmount")}</span>
-              <input
+              </Select>
+            </Field>
+            <Field label={t("expenses.exactAmount")}>
+              <Input
                 type="text"
                 inputMode="numeric"
                 placeholder={
@@ -475,27 +448,29 @@ export default function ExpenseForm({
                     prev.map((r, j) => (j === i ? { ...r, amount: e.target.value } : r)),
                   )
                 }
-                className={inputCls}
               />
-            </label>
+            </Field>
             {payerRows.length > 1 ? (
-              <button
+              <Button
                 type="button"
-                className="rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+                variant="outline"
+                size="sm"
                 onClick={() => setPayerRows((prev) => prev.filter((_, j) => j !== i))}
               >
                 {t("expenses.remove")}
-              </button>
+              </Button>
             ) : null}
           </div>
         ))}
-        <button
+        <Button
           type="button"
-          className="self-start rounded-lg border border-teal-700 px-3 py-1 text-sm text-teal-800"
+          variant="outlineAccent"
+          size="sm"
+          className="self-start"
           onClick={() => setPayerRows((prev) => [...prev, { memberId: myMemberId, amount: "" }])}
         >
           {t("expenses.addPayer")}
-        </button>
+        </Button>
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
@@ -507,7 +482,7 @@ export default function ExpenseForm({
               type="button"
               onClick={() => setMethod(m)}
               className={`rounded-lg px-3 py-2 text-sm ${
-                method === m ? "bg-teal-700 text-white" : "border border-zinc-300 text-zinc-700"
+                method === m ? "bg-accent-strong text-on-accent" : "border border-border text-muted"
               }`}
             >
               {methodLabel(m)}
@@ -521,11 +496,13 @@ export default function ExpenseForm({
           <fieldset className="flex flex-col gap-3">
             <legend className="font-medium">{t("expenses.items")}</legend>
             {itemRows.map((item, i) => (
-              <div key={i} className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3">
+              <div
+                key={i}
+                className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3 shadow-card"
+              >
                 <div className="flex flex-wrap items-end gap-2">
-                  <label className={labelCls}>
-                    <span>{t("expenses.itemName")}</span>
-                    <input
+                  <Field label={t("expenses.itemName")}>
+                    <Input
                       type="text"
                       required
                       value={item.name}
@@ -534,12 +511,10 @@ export default function ExpenseForm({
                           prev.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
                         )
                       }
-                      className={inputCls}
                     />
-                  </label>
-                  <label className={labelCls}>
-                    <span>{t("expenses.lineTotal")}</span>
-                    <input
+                  </Field>
+                  <Field label={t("expenses.lineTotal")}>
+                    <Input
                       type="text"
                       inputMode="numeric"
                       required
@@ -549,12 +524,11 @@ export default function ExpenseForm({
                           prev.map((r, j) => (j === i ? { ...r, lineTotal: e.target.value } : r)),
                         )
                       }
-                      className={`${inputCls} w-32`}
+                      className="w-32"
                     />
-                  </label>
-                  <label className={labelCls}>
-                    <span>{t("expenses.quantity")}</span>
-                    <input
+                  </Field>
+                  <Field label={t("expenses.quantity")}>
+                    <Input
                       type="text"
                       inputMode="numeric"
                       value={item.quantity}
@@ -563,26 +537,28 @@ export default function ExpenseForm({
                           prev.map((r, j) => (j === i ? { ...r, quantity: e.target.value } : r)),
                         )
                       }
-                      className={`${inputCls} w-20`}
+                      className="w-20"
                     />
-                  </label>
+                  </Field>
                   {itemRows.length > 1 ? (
-                    <button
+                    <Button
                       type="button"
-                      className="rounded-lg border border-zinc-300 px-3 py-2 text-sm"
+                      variant="outline"
+                      size="sm"
                       onClick={() => setItemRows((prev) => prev.filter((_, j) => j !== i))}
                     >
                       {t("expenses.remove")}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-sm text-zinc-600">{t("expenses.consumers")}</span>
+                  <span className="text-sm text-muted">{t("expenses.consumers")}</span>
                   {eligible.map((m) => (
                     <div key={m.id} className="flex flex-wrap items-center gap-2">
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
+                          className="accent-accent"
                           checked={m.id in item.weights}
                           onChange={() =>
                             setItemRows((prev) =>
@@ -599,7 +575,7 @@ export default function ExpenseForm({
                         <span>{m.display_name}</span>
                       </label>
                       {m.id in item.weights ? (
-                        <input
+                        <Input
                           type="text"
                           inputMode="numeric"
                           aria-label={t("expenses.weight")}
@@ -614,7 +590,7 @@ export default function ExpenseForm({
                               ),
                             )
                           }
-                          className={`${inputCls} w-24`}
+                          className="w-24"
                         />
                       ) : null}
                     </div>
@@ -622,9 +598,11 @@ export default function ExpenseForm({
                 </div>
               </div>
             ))}
-            <button
+            <Button
               type="button"
-              className="self-start rounded-lg border border-teal-700 px-3 py-1 text-sm text-teal-800"
+              variant="outlineAccent"
+              size="sm"
+              className="self-start"
               onClick={() =>
                 setItemRows((prev) => [
                   ...prev,
@@ -633,7 +611,7 @@ export default function ExpenseForm({
               }
             >
               {t("expenses.addItem")}
-            </button>
+            </Button>
           </fieldset>
 
           <fieldset className="flex flex-col gap-2">
@@ -645,6 +623,7 @@ export default function ExpenseForm({
                   <label className="flex items-center gap-2 pb-2">
                     <input
                       type="checkbox"
+                      className="accent-accent"
                       checked={row.enabled}
                       onChange={() =>
                         setAdjRows((prev) => ({
@@ -657,9 +636,14 @@ export default function ExpenseForm({
                   </label>
                   {row.enabled ? (
                     <>
-                      <label className={labelCls}>
-                        <span>{t("expenses.modePercent")} / {t("expenses.modeFixed")}</span>
-                        <select
+                      <Field
+                        label={
+                          <>
+                            {t("expenses.modePercent")} / {t("expenses.modeFixed")}
+                          </>
+                        }
+                      >
+                        <Select
                           value={row.mode}
                           onChange={(e) =>
                             setAdjRows((prev) => ({
@@ -670,17 +654,17 @@ export default function ExpenseForm({
                               },
                             }))
                           }
-                          className={inputCls}
                         >
                           <option value="PERCENT">{t("expenses.modePercent")}</option>
                           <option value="FIXED">{t("expenses.modeFixed")}</option>
-                        </select>
-                      </label>
-                      <label className={labelCls}>
-                        <span>
-                          {row.mode === "PERCENT" ? t("expenses.percent") : t("expenses.exactAmount")}
-                        </span>
-                        <input
+                        </Select>
+                      </Field>
+                      <Field
+                        label={
+                          row.mode === "PERCENT" ? t("expenses.percent") : t("expenses.exactAmount")
+                        }
+                      >
+                        <Input
                           type="text"
                           inputMode="decimal"
                           value={row.value}
@@ -690,14 +674,17 @@ export default function ExpenseForm({
                               [type]: { ...prev[type], value: e.target.value },
                             }))
                           }
-                          className={`${inputCls} w-28`}
+                          className="w-28"
                         />
-                      </label>
-                      <label className={labelCls}>
-                        <span>
-                          {t("expenses.splitProportional")} / {t("expenses.splitEqual")}
-                        </span>
-                        <select
+                      </Field>
+                      <Field
+                        label={
+                          <>
+                            {t("expenses.splitProportional")} / {t("expenses.splitEqual")}
+                          </>
+                        }
+                      >
+                        <Select
                           value={row.splitType}
                           onChange={(e) =>
                             setAdjRows((prev) => ({
@@ -708,12 +695,11 @@ export default function ExpenseForm({
                               },
                             }))
                           }
-                          className={inputCls}
                         >
                           <option value="PROPORTIONAL">{t("expenses.splitProportional")}</option>
                           <option value="EQUAL">{t("expenses.splitEqual")}</option>
-                        </select>
-                      </label>
+                        </Select>
+                      </Field>
                     </>
                   ) : null}
                 </div>
@@ -722,63 +708,63 @@ export default function ExpenseForm({
           </fieldset>
         </>
       ) : (
-      <fieldset className="flex flex-col gap-2">
-        <legend className="font-medium">{t("expenses.participants")}</legend>
-        {eligible.map((m) => (
-          <div key={m.id} className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={selected.includes(m.id)}
-                onChange={() => toggleParticipant(m.id)}
-              />
-              <span>{m.display_name}</span>
-            </label>
-            {selected.includes(m.id) && method === "SHARES" ? (
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label={t("expenses.weight")}
-                placeholder={t("expenses.weight")}
-                value={weights[m.id] ?? ""}
-                onChange={(e) => setWeights((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                className={`${inputCls} w-24`}
-              />
-            ) : null}
-            {selected.includes(m.id) && method === "PERCENT" ? (
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label={t("expenses.percent")}
-                placeholder={t("expenses.percent")}
-                value={percents[m.id] ?? ""}
-                onChange={(e) => setPercents((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                className={`${inputCls} w-24`}
-              />
-            ) : null}
-            {selected.includes(m.id) && method === "EXACT" ? (
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label={t("expenses.exactAmount")}
-                placeholder={t("expenses.exactAmount")}
-                value={exacts[m.id] ?? ""}
-                onChange={(e) => setExacts((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                className={`${inputCls} w-32`}
-              />
-            ) : null}
-          </div>
-        ))}
-      </fieldset>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="font-medium">{t("expenses.participants")}</legend>
+          {eligible.map((m) => (
+            <div key={m.id} className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={selected.includes(m.id)}
+                  onChange={() => toggleParticipant(m.id)}
+                />
+                <span>{m.display_name}</span>
+              </label>
+              {selected.includes(m.id) && method === "SHARES" ? (
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={t("expenses.weight")}
+                  placeholder={t("expenses.weight")}
+                  value={weights[m.id] ?? ""}
+                  onChange={(e) => setWeights((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                  className="w-24"
+                />
+              ) : null}
+              {selected.includes(m.id) && method === "PERCENT" ? (
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={t("expenses.percent")}
+                  placeholder={t("expenses.percent")}
+                  value={percents[m.id] ?? ""}
+                  onChange={(e) => setPercents((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                  className="w-24"
+                />
+              ) : null}
+              {selected.includes(m.id) && method === "EXACT" ? (
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={t("expenses.exactAmount")}
+                  placeholder={t("expenses.exactAmount")}
+                  value={exacts[m.id] ?? ""}
+                  onChange={(e) => setExacts((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                  className="w-32"
+                />
+              ) : null}
+            </div>
+          ))}
+        </fieldset>
       )}
 
       {preview ? (
-        <div className="rounded-lg border border-teal-200 bg-teal-50 p-3">
+        <div className="rounded-card border border-accent bg-accent-soft p-3">
           <p className="font-medium">{t("expenses.shares")}</p>
           {method === "ITEMIZED" && previewTotal !== null ? (
-            <p className="text-sm text-zinc-600">
-              {t("expenses.computedTotal")}: {formatToman(BigInt(previewTotal))}{" "}
-              {t("money.toman")}
+            <p className="text-sm text-muted">
+              {t("expenses.computedTotal")}: {formatToman(BigInt(previewTotal))} {t("money.toman")}
             </p>
           ) : null}
           <ul className="mt-1 flex flex-col gap-1">
@@ -794,24 +780,15 @@ export default function ExpenseForm({
         </div>
       ) : null}
 
-      {error ? <p className="text-red-700">{error}</p> : null}
+      {error ? <p className="text-danger">{error}</p> : null}
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onPreview}
-          className="rounded-lg border border-teal-700 px-4 py-2 text-teal-800 disabled:opacity-50"
-        >
+        <Button type="button" disabled={busy} onClick={onPreview} variant="outlineAccent">
           {t("expenses.preview")}
-        </button>
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
-        >
+        </Button>
+        <Button type="submit" disabled={busy}>
           {busy ? t("common.loading") : editing ? t("expenses.saveChanges") : t("expenses.submit")}
-        </button>
+        </Button>
       </div>
     </form>
   );

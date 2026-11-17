@@ -16,7 +16,7 @@ export default async function AcceptInvitePage({
       {token ? (
         <AcceptInviteForm token={token} />
       ) : (
-        <p className="rounded-lg bg-red-50 p-4 text-red-800">{t("invite.noToken")}</p>
+        <p className="rounded-card bg-danger-soft p-4 text-danger">{t("invite.noToken")}</p>
       )}
     </main>
   );

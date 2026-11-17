@@ -6,10 +6,7 @@ import NotificationPreferencesForm from "@/components/notifications/Notification
 import { t } from "@/i18n";
 import { sessionFromCookies } from "@/modules/auth/guard";
 import { listGroups } from "@/modules/groups/service";
-import {
-  getNotificationPreferences,
-  listNotifications,
-} from "@/modules/notifications/service";
+import { getNotificationPreferences, listNotifications } from "@/modules/notifications/service";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +25,7 @@ export default async function NotificationsPage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
-        <Link href="/app" className="text-teal-800 underline">
+        <Link href="/app" className="text-accent underline">
           ← {t("groups.title")}
         </Link>
       </p>

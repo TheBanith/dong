@@ -15,7 +15,7 @@ export default async function ResetPasswordPage({
       {token ? (
         <ResetPasswordForm token={token} />
       ) : (
-        <p className="rounded-lg bg-red-50 p-4 text-red-800">{t("auth.noToken")}</p>
+        <p className="rounded-card bg-danger-soft p-4 text-danger">{t("auth.noToken")}</p>
       )}
     </main>
   );

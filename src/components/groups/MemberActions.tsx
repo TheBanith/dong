@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button } from "@/components/ui";
 import { t } from "@/i18n";
 
 interface Props {
@@ -53,57 +54,59 @@ export default function MemberActions({
     }
   }
 
-  const btn = "rounded-lg border border-zinc-300 px-3 py-1 text-sm disabled:opacity-50";
-
   return (
     <div className="flex flex-wrap items-center gap-2">
       {iAmOwner && memberRole === "MEMBER" ? (
-        <button
+        <Button
           type="button"
           disabled={busy}
-          className={btn}
+          variant="outline"
+          size="sm"
           onClick={() =>
             call(`/api/v1/groups/${groupId}/members/${memberId}/role`, "PUT", { role: "ADMIN" })
           }
         >
           {t("members.makeAdmin")}
-        </button>
+        </Button>
       ) : null}
       {iAmOwner && memberRole === "ADMIN" ? (
-        <button
+        <Button
           type="button"
           disabled={busy}
-          className={btn}
+          variant="outline"
+          size="sm"
           onClick={() =>
             call(`/api/v1/groups/${groupId}/members/${memberId}/role`, "PUT", { role: "MEMBER" })
           }
         >
           {t("members.makeMember")}
-        </button>
+        </Button>
       ) : null}
       {iAmOwner && !isSelf ? (
-        <button
+        <Button
           type="button"
           disabled={busy}
-          className={btn}
+          variant="outline"
+          size="sm"
           onClick={() =>
             call(`/api/v1/groups/${groupId}/transfer-ownership`, "POST", { member_id: memberId })
           }
         >
           {t("members.transferOwnership")}
-        </button>
+        </Button>
       ) : null}
       {!isSelf ? (
-        <button
+        <Button
           type="button"
           disabled={busy}
-          className={btn}
+          variant="outline"
+          size="sm"
           onClick={() => call(`/api/v1/groups/${groupId}/members/${memberId}/deactivate`, "POST")}
         >
           {t("members.deactivate")}
-        </button>
+        </Button>
       ) : null}
-      {error ? <p className="w-full text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="w-full text-sm text-danger">{error}</p> : null}
     </div>
   );
 }

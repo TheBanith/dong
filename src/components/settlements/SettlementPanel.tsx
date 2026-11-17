@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { Badge, Button, Field, Input, Select } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, normalizeDigits } from "@/lib/digits";
 import type { PublicSettlement } from "@/modules/settlements/service";
@@ -31,11 +32,6 @@ interface Props {
   /** Today (YYYY-MM-DD, Asia/Tehran) — the default settlement date. */
   today: string;
 }
-
-const badge = "rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700";
-const inputCls = "w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm disabled:opacity-50";
-const btn = "rounded-lg border border-zinc-300 px-3 py-1 text-sm disabled:opacity-50";
-const primaryBtn = "rounded-lg bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50";
 
 /** Parses a Toman amount typed with Latin/Persian/Arabic digits; null when invalid. */
 function parseAmount(raw: string): bigint | null {
@@ -132,23 +128,23 @@ export default function SettlementPanel({
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
         <h3 className="text-base font-semibold">{t("settlements.suggestionsTitle")}</h3>
-        <p className="text-sm text-zinc-600">{t("settlements.suggestionsHint")}</p>
+        <p className="text-sm text-muted">{t("settlements.suggestionsHint")}</p>
         {suggestions.length === 0 ? (
-          <p className="text-zinc-600">{t("settlements.noSuggestions")}</p>
+          <p className="text-muted">{t("settlements.noSuggestions")}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {suggestions.map((s) => (
               <li
                 key={`${s.from_member_id}-${s.to_member_id}-${s.amount}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 px-4 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2 shadow-card"
               >
                 <span>
                   {nameOf(s.from_member_id)} {t("settlements.to")} {nameOf(s.to_member_id)}:{" "}
                   {formatToman(BigInt(s.amount))} {t("money.toman")}
                 </span>
-                <button type="button" className={btn} onClick={() => prefill(s)}>
+                <Button type="button" variant="outline" size="sm" onClick={() => prefill(s)}>
                   {t("settlements.recordAsSettlement")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -158,13 +154,12 @@ export default function SettlementPanel({
       <form
         ref={formRef}
         onSubmit={onSubmit}
-        className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4"
+        className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card"
       >
         <h3 className="text-base font-semibold">{t("settlements.add")}</h3>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("settlements.payer")}
-          <select
-            className={inputCls}
+        <Field label={t("settlements.payer")} className="text-sm">
+          <Select
+            className="w-full text-sm"
             value={payerId}
             onChange={(e) => setPayerId(e.target.value)}
             required
@@ -175,12 +170,11 @@ export default function SettlementPanel({
                 {m.display_name}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("settlements.receiver")}
-          <select
-            className={inputCls}
+          </Select>
+        </Field>
+        <Field label={t("settlements.receiver")} className="text-sm">
+          <Select
+            className="w-full text-sm"
             value={receiverId}
             onChange={(e) => setReceiverId(e.target.value)}
             required
@@ -191,68 +185,66 @@ export default function SettlementPanel({
                 {m.display_name}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("settlements.amount")}
-          <input
-            className={inputCls}
+          </Select>
+        </Field>
+        <Field label={t("settlements.amount")} className="text-sm">
+          <Input
+            className="w-full text-sm"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             inputMode="numeric"
             required
           />
-        </label>
+        </Field>
         {overDebt ? (
-          <p className="text-sm text-amber-700">{t("settlements.overDebtWarning")}</p>
+          <p className="text-sm text-warning">{t("settlements.overDebtWarning")}</p>
         ) : null}
-        <label className="flex flex-col gap-1 text-sm">
-          {t("settlements.date")}
-          <input
-            className={inputCls}
+        <Field label={t("settlements.date")} className="text-sm">
+          <Input
+            className="w-full text-sm"
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          {t("settlements.note")}
-          <input
-            className={inputCls}
+        </Field>
+        <Field label={t("settlements.note")} className="text-sm">
+          <Input
+            className="w-full text-sm"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={500}
           />
-        </label>
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        <button type="submit" className={primaryBtn} disabled={busy}>
+        </Field>
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        <Button type="submit" className="text-sm" disabled={busy}>
           {t("settlements.submit")}
-        </button>
+        </Button>
       </form>
 
       <section className="flex flex-col gap-3">
         <h3 className="text-base font-semibold">{t("settlements.title")}</h3>
         {settlements.length === 0 ? (
-          <p className="text-zinc-600">{t("settlements.noSettlements")}</p>
+          <p className="text-muted">{t("settlements.noSettlements")}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {settlements.map((s) => (
-              <li key={s.id} className="rounded-lg border border-zinc-200 px-4 py-3">
+              <li
+                key={s.id}
+                className="rounded-card border border-border bg-surface px-4 py-3 shadow-card"
+              >
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
                     {nameOf(s.payer_member_id)} {t("settlements.to")} {nameOf(s.receiver_member_id)}
                   </span>
-                  <span className="text-zinc-600">
+                  <span className="text-muted">
                     {formatToman(BigInt(s.amount))} {t("money.toman")} ·{" "}
                     <span dir="ltr">{s.settled_on}</span>
                   </span>
-                  {s.status === "VOIDED" ? (
-                    <span className={badge}>{t("settlements.statusVoided")}</span>
-                  ) : null}
+                  {s.status === "VOIDED" ? <Badge>{t("settlements.statusVoided")}</Badge> : null}
                 </div>
-                {s.note ? <p className="mt-1 text-sm text-zinc-600">{s.note}</p> : null}
+                {s.note ? <p className="mt-1 text-sm text-muted">{s.note}</p> : null}
                 {s.status === "VOIDED" && s.void_reason ? (
-                  <p className="mt-1 text-sm text-zinc-600">
+                  <p className="mt-1 text-sm text-muted">
                     {t("settlements.voidReason")}: {s.void_reason}
                   </p>
                 ) : null}
@@ -309,36 +301,42 @@ function VoidSettlementControl({
   if (!open) {
     return (
       <div className="mt-2">
-        <button type="button" className={btn} onClick={() => setOpen(true)}>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
           {t("settlements.void")}
-        </button>
+        </Button>
       </div>
     );
   }
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <label className="flex flex-col gap-1 text-sm">
-        {t("settlements.voidReason")}
-        <input
-          className={inputCls}
+      <Field label={t("settlements.voidReason")} className="text-sm">
+        <Input
+          className="w-full text-sm"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={500}
         />
-      </label>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      </Field>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
       <div className="flex gap-2">
-        <button
+        <Button
           type="button"
-          className={btn}
+          variant="outline"
+          size="sm"
           disabled={busy || reason.trim() === ""}
           onClick={onVoid}
         >
           {t("settlements.voidConfirm")}
-        </button>
-        <button type="button" className={btn} disabled={busy} onClick={() => setOpen(false)}>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => setOpen(false)}
+        >
           {t("common.cancel")}
-        </button>
+        </Button>
       </div>
     </div>
   );

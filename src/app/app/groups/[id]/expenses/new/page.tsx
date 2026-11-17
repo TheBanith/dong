@@ -37,7 +37,7 @@ export default async function NewExpensePage({ params }: { params: Promise<{ id:
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
-        <Link href={`/app/groups/${group.id}`} className="text-teal-800 underline">
+        <Link href={`/app/groups/${group.id}`} className="text-accent underline">
           ← {group.name}
         </Link>
       </p>

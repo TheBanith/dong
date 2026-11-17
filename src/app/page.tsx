@@ -1,33 +1,35 @@
 import Link from "next/link";
 
+import { buttonClassName } from "@/components/ui";
 import { t } from "@/i18n";
-import { formatToman } from "@/lib/digits";
+
+const FEATURES = ["app.features.split", "app.features.balances", "app.features.settle"] as const;
 
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
       <h1 className="text-4xl font-bold">{t("app.name")}</h1>
-      <p className="text-lg text-zinc-600 dark:text-zinc-400">{t("app.tagline")}</p>
+      <p className="text-lg text-muted">{t("app.tagline")}</p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-        <Link
-          href="/login"
-          className="rounded-lg bg-teal-700 px-6 py-2.5 text-white"
-        >
+        <Link href="/login" className={buttonClassName({ size: "lg" })}>
           {t("app.loginCta")}
         </Link>
-        <Link
-          href="/register"
-          className="rounded-lg border border-zinc-300 px-6 py-2.5 dark:border-zinc-700"
-        >
+        <Link href="/register" className={buttonClassName({ variant: "outline", size: "lg" })}>
           {t("app.registerCta")}
         </Link>
       </div>
-      <p className="text-sm text-zinc-500">
-        {/* Phase 0 smoke display: proves the Persian digit formatter end to end. */}
-        {formatToman(574040n)} {t("money.toman")}
-      </p>
+      <ul className="mt-4 flex flex-col gap-2 text-start">
+        {FEATURES.map((key) => (
+          <li key={key} className="flex items-baseline gap-2">
+            <span aria-hidden className="font-bold text-accent">
+              ✓
+            </span>
+            <span>{t(key)}</span>
+          </li>
+        ))}
+      </ul>
       <p className="mt-4 text-sm">
-        <Link href="/privacy" className="text-zinc-500 underline">
+        <Link href="/privacy" className="text-faint underline">
           {t("privacy.title")}
         </Link>
       </p>

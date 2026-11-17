@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Button } from "@/components/ui";
 import { t } from "@/i18n";
 
 /** Soft-delete button for an expense (creator or Admin+; the API enforces
@@ -19,10 +20,10 @@ export function DeleteExpenseButton({
   const [error, setError] = useState<string | null>(null);
   return (
     <span className="flex items-center gap-2">
-      <button
+      <Button
         type="button"
         disabled={busy}
-        className="rounded-lg border border-red-300 px-4 py-2 text-red-700 disabled:opacity-50"
+        variant="dangerOutline"
         onClick={async () => {
           setBusy(true);
           setError(null);
@@ -45,8 +46,8 @@ export function DeleteExpenseButton({
         }}
       >
         {busy ? t("common.loading") : t("expenses.delete")}
-      </button>
-      {error ? <span className="text-red-700">{error}</span> : null}
+      </Button>
+      {error ? <span className="text-danger">{error}</span> : null}
     </span>
   );
 }

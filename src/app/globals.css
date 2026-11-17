@@ -3,11 +3,29 @@
 /*
  * Local Persian font (constitution P7 / plan §2: everything self-hosted,
  * no runtime CDN). Vazirmatn, downloaded at setup time into public/fonts/.
+ * Weights 400/500/600/700 — 500+600 added in Redesign R1 so font-medium /
+ * font-semibold render as real weights instead of synthesized ones.
  */
 @font-face {
   font-family: "Vazirmatn";
   src: url("/fonts/Vazirmatn-Regular.woff2") format("woff2");
   font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+  font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
@@ -20,26 +38,112 @@
   font-display: swap;
 }
 
+/*
+ * Design tokens — Redesign R1 (Direction A «دنگِ صیقلی», DEC-2026-11-17-B).
+ *
+ * Raw semantic variables live here, once per theme; Tailwind consumes them
+ * through the @theme inline mapping below, so components use token classes
+ * (bg-surface, text-muted, border-border, …) and never hard-code palette
+ * colors or dark: variants again. Both themes are first-class: body text
+ * (foreground / muted / faint) meets WCAG AA ≥ 4.5:1 on background and
+ * surface in light AND dark (the pre-R1 dark theme measured 2.56:1 for
+ * amounts/dates and 1.12:1 for unread notifications).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Light theme (derived from the same tokens as dark). */
+  --background: #f4f6f5;
+  --foreground: #17201d;
+  --surface: #ffffff;
+  --surface-raised: #e9efec;
+  --border: #d3dcd8;
+  --muted: #46564f;
+  --faint: #5b6d65;
+  --input: #ffffff;
+  --accent: #0f766e;
+  --accent-strong: #0f766e;
+  --accent-strong-hover: #115e59;
+  --on-accent: #ffffff;
+  --accent-soft: #f0fdfa;
+  --success: #15803d;
+  --success-soft: #f0fdf4;
+  --danger: #b91c1c;
+  --on-danger: #ffffff;
+  --danger-soft: #fef2f2;
+  --danger-border: #fca5a5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --elevation-card: 0 1px 2px rgb(23 32 29 / 0.05), 0 1px 3px rgb(23 32 29 / 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Dark theme — the owner's daily theme; deep teal-slate surfaces
+       (Direction A) with a bright teal accent for legibility. */
+    --background: #0b1210;
+    --foreground: #e9f0ed;
+    --surface: #131c1a;
+    --surface-raised: #1c2824;
+    --border: #2b3d37;
+    --muted: #a9bfb5;
+    --faint: #87a196;
+    --input: #0d1512;
+    --accent: #2dd4bf;
+    --accent-strong: #2dd4bf;
+    --accent-strong-hover: #5eead4;
+    --on-accent: #03211d;
+    --accent-soft: #0f2e29;
+    --success: #4ade80;
+    --success-soft: #0d2818;
+    --danger: #f87171;
+    --on-danger: #33090c;
+    --danger-soft: #331417;
+    --danger-border: #7f2d35;
+    --warning: #fbbf24;
+    --warning-soft: #2e230a;
+    --elevation-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-input: var(--input);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-strong-hover: var(--accent-strong-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --shadow-card: var(--elevation-card);
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
   --font-sans: "Vazirmatn", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/*
+ * One visible focus style for the whole app (pre-R1 there were zero
+ * focus: styles). :focus-visible keeps mouse interaction ring-free while
+ * keyboard / assistive navigation always shows the accent outline.
+ */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

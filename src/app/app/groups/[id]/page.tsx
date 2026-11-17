@@ -6,6 +6,7 @@ import { AddCategoryForm, ArchiveCategoryButton } from "@/components/groups/Cate
 import MemberActions from "@/components/groups/MemberActions";
 import { AddGuestForm, InviteMemberForm } from "@/components/groups/MemberForms";
 import SettlementPanel from "@/components/settlements/SettlementPanel";
+import { Badge, buttonClassName, Card } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 import { ApiError } from "@/lib/errors";
@@ -31,8 +32,6 @@ function statusLabel(status: string): string {
   if (status === "INVITED") return t("members.statusInvited");
   return t("members.statusInactive");
 }
-
-const badge = "rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700";
 
 /** Group detail: members (with role/status badges), categories, and the
  *  Admin+/Owner management forms. Non-members get a 404 (existence is not
@@ -75,17 +74,17 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
-        <Link href="/app" className="text-teal-800 underline">
+        <Link href="/app" className="text-accent underline">
           ← {t("groups.title")}
         </Link>
       </p>
       <h1 className="text-2xl font-bold">{group.name}</h1>
-      <p className="text-zinc-600">
+      <p className="text-muted">
         {t("groups.currency")}: {t("groups.toman")} · {t("groups.yourRole")}:{" "}
         {roleLabel(myMember.role)}
       </p>
       <p>
-        <Link href={`/app/groups/${group.id}/reports`} className="text-teal-800 underline">
+        <Link href={`/app/groups/${group.id}/reports`} className="text-accent underline">
           {t("reports.title")}
         </Link>
       </p>
@@ -93,25 +92,22 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">{t("expenses.title")}</h2>
-          <Link
-            href={`/app/groups/${group.id}/expenses/new`}
-            className="rounded-lg bg-teal-700 px-4 py-2 text-white"
-          >
+          <Link href={`/app/groups/${group.id}/expenses/new`} className={buttonClassName()}>
             {t("expenses.add")}
           </Link>
         </div>
         {expenses.length === 0 ? (
-          <p className="text-zinc-600">{t("expenses.noExpenses")}</p>
+          <p className="text-muted">{t("expenses.noExpenses")}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {expenses.map((e) => (
               <li key={e.id}>
                 <Link
                   href={`/app/groups/${group.id}/expenses/${e.id}`}
-                  className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-2"
+                  className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card hover:bg-surface-raised"
                 >
                   <span>{e.description}</span>
-                  <span className="text-zinc-600">
+                  <span className="text-muted">
                     {formatToman(BigInt(e.total_amount))} {t("money.toman")} ·{" "}
                     <span dir="ltr">{e.expense_date}</span>
                   </span>
@@ -130,13 +126,13 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
             return (
               <li
                 key={b.member_id}
-                className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-2"
+                className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
               >
                 <span className="flex items-center gap-2">
                   <span className="font-medium">{b.display_name}</span>
-                  <span className={badge}>{t(`balances.${state}`)}</span>
+                  <Badge>{t(`balances.${state}`)}</Badge>
                 </span>
-                <span className="text-zinc-600">
+                <span className="text-muted">
                   {formatToman(BigInt(Math.abs(b.balance)))} {t("money.toman")}
                 </span>
               </li>
@@ -167,14 +163,17 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <h2 className="text-lg font-semibold">{t("members.title")}</h2>
         <ul className="flex flex-col gap-3">
           {members.map((m) => (
-            <li key={m.id} className="rounded-lg border border-zinc-200 px-4 py-3">
+            <li
+              key={m.id}
+              className="rounded-card border border-border bg-surface px-4 py-3 shadow-card"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{m.display_name}</span>
-                <span className={badge}>{roleLabel(m.role)}</span>
-                <span className={badge}>{statusLabel(m.status)}</span>
-                <span className={badge}>
+                <Badge>{roleLabel(m.role)}</Badge>
+                <Badge>{statusLabel(m.status)}</Badge>
+                <Badge>
                   {m.member_type === "GUEST" ? t("members.guest") : t("members.registered")}
-                </span>
+                </Badge>
               </div>
               <div className="mt-2 flex flex-col gap-2">
                 <MemberActions
@@ -193,9 +192,9 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           ))}
         </ul>
         {adminPlus ? (
-          <div className="rounded-lg border border-zinc-200 p-4">
+          <Card className="p-4">
             <AddGuestForm groupId={group.id} />
-          </div>
+          </Card>
         ) : null}
       </section>
 
@@ -205,12 +204,12 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           {categories.map((c) => (
             <li
               key={c.id}
-              className="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-2"
+              className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
             >
               <span className="flex items-center gap-2">
                 {c.name}
-                {c.is_system ? <span className={badge}>{t("categories.system")}</span> : null}
-                {c.archived_at ? <span className={badge}>{t("categories.archived")}</span> : null}
+                {c.is_system ? <Badge>{t("categories.system")}</Badge> : null}
+                {c.archived_at ? <Badge>{t("categories.archived")}</Badge> : null}
               </span>
               {adminPlus && !c.archived_at ? (
                 <ArchiveCategoryButton groupId={group.id} categoryId={c.id} />
@@ -219,9 +218,9 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           ))}
         </ul>
         {adminPlus ? (
-          <div className="rounded-lg border border-zinc-200 p-4">
+          <Card className="p-4">
             <AddCategoryForm groupId={group.id} />
-          </div>
+          </Card>
         ) : null}
       </section>
     </main>

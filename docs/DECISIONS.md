@@ -143,6 +143,12 @@ Pool معمولی `pg`/`postgres.js` روی کانتینر؛ محدودیت Per-
 
 جملهٔ `spec.md` §۲ («عضو دارای بالانس غیرصفر فقط غیرفعال می‌شود؛ حذف از لیست ممنوع») دو خوانش داشت. تصمیم نهایی: **تا وقتی بالانس عضو صفر نشده، غیرفعال‌سازی او ممنوع است** (`422 MEMBER_HAS_BALANCE`) — همان رفتاری که در فاز ۴ پیاده شد. بخش دیگر جمله بدون تغییر برقرار است: عضو دارای سابقهٔ مالی هرگز Hard Delete نمی‌شود و از فهرست/تاریخچه حذف نمی‌شود.
 
+## DEC-2026-11-17-B — جهت بازطراحی UI: گزینهٔ A «دنگِ صیقلی»
+
+**وضعیت:** تصمیم Hadi — ۲۰۲۶-۱۱-۱۷
+
+UI redesign direction A «دنگِ صیقلی» chosen by Hadi on 2026-11-17, with two ideas borrowed from direction B: personal balance summary card (R2) and always-visible live split preview (R3).
+
 ## GATE-2026-11-17 — عبور از دروازهٔ مالی (Financial Gate)
 
 **وضعیت:** تأییدشده توسط Hadi — ۲۰۲۶-۱۱-۱۷
