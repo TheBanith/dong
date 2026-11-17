@@ -11,7 +11,15 @@ import * as schema from "./schema";
 const connectionString =
   process.env.DATABASE_URL ?? "postgres://dong:dong_dev_local@127.0.0.1:5432/dong_dev";
 
-export const pool = new Pool({ connectionString });
+/**
+ * Pool size (Phase 10 load test, T10.2): pg's default is 10. The knob
+ * exists so a deployment can match its database/instance size; the
+ * default is unchanged. Measured on the dev VM, raising it does not fix
+ * CPU-bound queueing — see PHASE10-REPORT.md before tuning.
+ */
+const poolMax = Number(process.env.PG_POOL_MAX ?? "10");
+
+export const pool = new Pool({ connectionString, max: poolMax });
 
 export const db = drizzle(pool, { schema });
 
@@ -25,7 +33,7 @@ export const db = drizzle(pool, { schema });
  */
 const appConnectionString = process.env.APP_DATABASE_URL ?? connectionString;
 
-export const appPool = new Pool({ connectionString: appConnectionString });
+export const appPool = new Pool({ connectionString: appConnectionString, max: poolMax });
 
 export const appDb = drizzle(appPool, { schema });
 

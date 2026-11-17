@@ -239,11 +239,7 @@ function financeToApiError(err: FinanceError): ApiError {
     case "INVALID_ADJUSTMENT":
       return new ApiError("INVALID_ADJUSTMENT", t("errors.invalidAdjustment"), 422);
     case "DISCOUNT_EXCEEDS_SUBTOTAL":
-      return new ApiError(
-        "DISCOUNT_EXCEEDS_SUBTOTAL",
-        t("errors.discountExceedsSubtotal"),
-        422,
-      );
+      return new ApiError("DISCOUNT_EXCEEDS_SUBTOTAL", t("errors.discountExceedsSubtotal"), 422);
     case "NEGATIVE_NET_SHARE":
       return new ApiError("NEGATIVE_NET_SHARE", t("errors.negativeNetShare"), 422);
     default:
@@ -389,11 +385,13 @@ function assertPayerSum(input: ExpenseInput, totalAmount: bigint): void {
   }
 }
 
-/** Shared domain validation for create / edit / preview. */
+/** Shared domain validation for create / edit / preview. The payer-sum
+ *  rule (§5) is enforced on writes; preview skips it (see previewExpense). */
 async function validateExpenseDomain(
   client: PoolClient,
   groupId: string,
   input: ExpenseInput,
+  enforcePayerSum = true,
 ): Promise<ComputedExpense> {
   // For ITEMIZED the participants are the union of the item assignees.
   const participantIds =
@@ -406,7 +404,7 @@ async function validateExpenseDomain(
   ]);
   await assertCategoryUsable(client, groupId, input.categoryId);
   const computed = computeExpense(input);
-  assertPayerSum(input, computed.totalAmount);
+  if (enforcePayerSum) assertPayerSum(input, computed.totalAmount);
   return computed;
 }
 
@@ -791,7 +789,18 @@ export async function createExpense(
   return result;
 }
 
-/** POST /groups/{id}/expenses/preview — full validation + computation, no writes. */
+/**
+ * POST /groups/{id}/expenses/preview — full validation + computation, no
+ * writes. ONE deliberate exception: the payer-sum rule is NOT enforced
+ * here. For ITEMIZED expenses the total is computed by the server, so a
+ * client cannot state a matching payer sum before previewing — the UI
+ * previews with a placeholder payer amount to learn the total, then
+ * submits with the real amounts (ExpenseForm.buildItemizedBody). The
+ * rule stays fully enforced on create/edit, so no write can violate §5.
+ * (Found by the Phase 10 E2E suite, T10.3: preview previously rejected
+ * every itemized request whose payer amount was not pre-filled with the
+ * exact computed total, which also broke submit-with-empty-payer.)
+ */
 export async function previewExpense(
   userId: string,
   groupId: string,
@@ -805,7 +814,7 @@ export async function previewExpense(
   assertExpenseDateAllowed(input.expenseDate, clock);
   return withUserTransaction(userId, async (client) => {
     await resolveMembership(client, groupId, userId);
-    const computed = await validateExpenseDomain(client, groupId, input);
+    const computed = await validateExpenseDomain(client, groupId, input, false);
     return {
       total_amount: Number(computed.totalAmount),
       splits: computed.splits.map((s) => ({

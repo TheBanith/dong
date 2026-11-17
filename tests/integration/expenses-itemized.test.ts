@@ -349,6 +349,19 @@ describe("preview + edit", () => {
     expect(await countAsOwner("expense_adjustments")).toBe(0);
   });
 
+  it("preview tolerates a placeholder payer amount (the total is server-computed)", async () => {
+    // Regression (Phase 10 E2E, T10.3): the UI previews an itemized
+    // expense with a placeholder payer amount to LEARN the computed
+    // total, so preview must not enforce Σ payers = total. Create still
+    // does (see "payer sum ≠ computed total → 422" above).
+    const input = goldenInput(f, {
+      payers: [{ memberId: f.ownerMemberId, amount: 1n }],
+    });
+    const preview = await expenses.previewExpense(f.ownerId, f.groupId, input);
+    expect(preview.total_amount).toBe(574040);
+    expect(await countAsOwner("expenses")).toBe(0);
+  });
+
   it("editing an item amount recomputes the finals and bumps the version", async () => {
     const { body } = await expenses.createExpense(f.ownerId, f.groupId, goldenInput(f), writeCtx());
     const edited = goldenInput(f, {

@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run tests/unit tests/property",
+    "test:e2e": "npm run build && node scripts/prepare-standalone.mjs && playwright test",
     "test:coverage": "vitest run tests/unit tests/property --coverage",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate-all.ts",
@@ -32,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@testcontainers/postgresql": "^12.2.1",
     "@types/node": "^24.19.2",

@@ -1,7 +1,11 @@
 # Dong reverse proxy (plan §6: TLS at the proxy, security headers on).
-# Replace the site address with the real domain in production; for local
-# development use ":80" only.
-:80 {
+# Production site address (Phase 10, T10.4): naming the domain makes Caddy
+# obtain and renew a Let's Encrypt certificate automatically and redirect
+# HTTP → HTTPS. Certificates persist in the caddy_data volume
+# (docker/compose.yml), so renewals survive restarts.
+# For local development without a public domain, replace the site address
+# with ":80" (plain HTTP, no automatic TLS).
+dong.cestmoi.ir {
 	encode gzip
 	reverse_proxy app:3000
 
@@ -9,5 +13,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "same-origin"
+		# Do not leak the server implementation.
+		-Server
 	}
 }

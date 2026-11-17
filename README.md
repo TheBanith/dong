@@ -24,7 +24,11 @@ Checks (all must pass before any phase is considered done):
 
 ```bash
 npm run lint && npm run typecheck && npm run test && npm run build
+npm run test:e2e   # Playwright E2E vs the production build (tests/e2e, dong_e2e DB)
 ```
+
+Operations (deploy, backups, restore, rollback): **docs/OPS.md**.
+Production deploy on the VPS is `scripts/deploy.sh`.
 
 ## Layout
 
@@ -38,7 +42,7 @@ src/db/      Drizzle schema, generated migrations, seed
 db/migrations/         hand-written SQL (triggers etc., ADR-006)
 tests/       unit, property, integration, e2e
 docker/      Dockerfile (standalone), compose.yml, proxy/Caddyfile
-scripts/     backup.sh, rls-experiment.sql
+scripts/     backup.sh, deploy.sh, load-test.ts, prepare-standalone.mjs, rls-experiment.sql
 ```
 
 ## Backup

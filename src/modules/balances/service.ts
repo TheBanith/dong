@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { withUserTransaction } from "@/db/transactions";
 import { logger } from "@/lib/logger";
 import { computeBalances, type MemberTotals } from "@/modules/finance";
-import { MEMBER_COLUMNS, resolveMembership, type MemberRow } from "@/modules/groups/membership";
+import { resolveMembership, type MemberRow } from "@/modules/groups/membership";
 
 /**
  * Balances service (BAL-1..4, features 004 + 005). Balances are ALWAYS
@@ -44,42 +44,60 @@ export interface GroupBalanceAggregates {
   balances: Map<string, bigint>;
 }
 
-interface SumRow {
-  member_id: string;
-  total: string;
+interface AggregateRow extends MemberRow {
+  paid_total: string;
+  share_total: string;
+  settlements_received_total: string;
+  settlements_sent_total: string;
 }
 
-async function sumByMember(
-  client: PoolClient,
-  table: "expense_payers" | "expense_splits",
-  column: "amount" | "share_amount",
-  groupId: string,
-): Promise<Map<string, bigint>> {
-  const { rows } = await client.query<SumRow>(
-    `SELECT child.member_id, COALESCE(SUM(child.${column}), 0)::text AS total
-       FROM ${table} child
-       JOIN expenses e ON e.id = child.expense_id AND e.group_id = child.group_id
-      WHERE child.group_id = $1 AND e.deleted_at IS NULL
-      GROUP BY child.member_id`,
-    [groupId],
-  );
-  return new Map(rows.map((r) => [r.member_id, BigInt(r.total)]));
-}
-
-async function settlementSumByMember(
-  client: PoolClient,
-  column: "payer_member_id" | "receiver_member_id",
-  groupId: string,
-): Promise<Map<string, bigint>> {
-  const { rows } = await client.query<SumRow>(
-    `SELECT ${column} AS member_id, COALESCE(SUM(amount), 0)::text AS total
-       FROM settlements
-      WHERE group_id = $1 AND status = 'ACTIVE'
-      GROUP BY ${column}`,
-    [groupId],
-  );
-  return new Map(rows.map((r) => [r.member_id, BigInt(r.total)]));
-}
+/**
+ * All four aggregates as ONE statement (Phase 10 load-test fix, T10.2).
+ * The previous shape ran the member list and each SUM as separate
+ * statements; under READ COMMITTED every statement sees a NEW snapshot,
+ * so a concurrent expense commit landing between two SUMs produced a
+ * transiently inconsistent result (Σ balances ≠ 0 in responses and in
+ * the invariant log — 71 occurrences in one 50-client load run, with the
+ * underlying records always correct). One statement = one snapshot =
+ * the invariant holds for every response. SQL still only aggregates;
+ * the balance formula stays in src/modules/finance (P1/P4).
+ */
+const AGGREGATES_SQL = `
+  SELECT m.id, m.group_id, m.user_id, m.display_name, m.member_type,
+         m.role, m.status, m.created_at, m.updated_at,
+         COALESCE(p.total, 0)::text  AS paid_total,
+         COALESCE(s.total, 0)::text  AS share_total,
+         COALESCE(sr.total, 0)::text AS settlements_received_total,
+         COALESCE(ss.total, 0)::text AS settlements_sent_total
+    FROM group_members m
+    LEFT JOIN (
+      SELECT child.member_id, SUM(child.amount) AS total
+        FROM expense_payers child
+        JOIN expenses e ON e.id = child.expense_id AND e.group_id = child.group_id
+       WHERE child.group_id = $1 AND e.deleted_at IS NULL
+       GROUP BY child.member_id
+    ) p ON p.member_id = m.id
+    LEFT JOIN (
+      SELECT child.member_id, SUM(child.share_amount) AS total
+        FROM expense_splits child
+        JOIN expenses e ON e.id = child.expense_id AND e.group_id = child.group_id
+       WHERE child.group_id = $1 AND e.deleted_at IS NULL
+       GROUP BY child.member_id
+    ) s ON s.member_id = m.id
+    LEFT JOIN (
+      SELECT payer_member_id AS member_id, SUM(amount) AS total
+        FROM settlements
+       WHERE group_id = $1 AND status = 'ACTIVE'
+       GROUP BY payer_member_id
+    ) sr ON sr.member_id = m.id
+    LEFT JOIN (
+      SELECT receiver_member_id AS member_id, SUM(amount) AS total
+        FROM settlements
+       WHERE group_id = $1 AND status = 'ACTIVE'
+       GROUP BY receiver_member_id
+    ) ss ON ss.member_id = m.id
+   WHERE m.group_id = $1
+   ORDER BY m.created_at ASC`;
 
 /**
  * Computes every group member's balance inside an EXISTING transaction
@@ -92,23 +110,26 @@ export async function aggregateGroupBalances(
   client: PoolClient,
   groupId: string,
 ): Promise<GroupBalanceAggregates> {
-  const { rows: members } = await client.query<MemberRow>(
-    `SELECT ${MEMBER_COLUMNS} FROM group_members WHERE group_id = $1 ORDER BY created_at ASC`,
-    [groupId],
-  );
-  const [paidByMember, shareByMember, settlementsReceivedByMember, settlementsSentByMember] =
-    await Promise.all([
-      sumByMember(client, "expense_payers", "amount", groupId),
-      sumByMember(client, "expense_splits", "share_amount", groupId),
-      settlementSumByMember(client, "payer_member_id", groupId),
-      settlementSumByMember(client, "receiver_member_id", groupId),
-    ]);
-  const totals: MemberTotals[] = members.map((m) => ({
-    memberId: m.id,
-    paid: paidByMember.get(m.id) ?? 0n,
-    share: shareByMember.get(m.id) ?? 0n,
-    settlementsReceived: settlementsReceivedByMember.get(m.id) ?? 0n,
-    settlementsSent: settlementsSentByMember.get(m.id) ?? 0n,
+  const { rows } = await client.query<AggregateRow>(AGGREGATES_SQL, [groupId]);
+  const members: MemberRow[] = rows.map((r) => ({
+    id: r.id,
+    group_id: r.group_id,
+    user_id: r.user_id,
+    display_name: r.display_name,
+    member_type: r.member_type,
+    role: r.role,
+    status: r.status,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+  }));
+  const paidByMember = new Map(rows.map((r) => [r.id, BigInt(r.paid_total)]));
+  const shareByMember = new Map(rows.map((r) => [r.id, BigInt(r.share_total)]));
+  const totals: MemberTotals[] = rows.map((r) => ({
+    memberId: r.id,
+    paid: BigInt(r.paid_total),
+    share: BigInt(r.share_total),
+    settlementsReceived: BigInt(r.settlements_received_total),
+    settlementsSent: BigInt(r.settlements_sent_total),
   }));
   const balances = new Map(computeBalances(totals).map((b) => [b.memberId, b.balance]));
   return { members, paidByMember, shareByMember, balances };
