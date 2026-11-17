@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-import { latestOutboxToken } from "./db";
+import { latestOutboxLinkPath, latestOutboxToken } from "./db";
+import { USER_B } from "./global-setup";
 
 /**
  * Test-plan §6 E2E scenarios (T10.3), desktop Chromium, serial: the
@@ -19,7 +20,9 @@ import { latestOutboxToken } from "./db";
  * delete · 6 settlement + void + over-debt warning · 7 settlement
  * suggestions · 8 receipt scan — SKIPPED (Phase 8 deferred, DEC-2026-11-16-A)
  * · 9 notifications + CSV export · 10 Persian digits, Jalali reports,
- * amount-cap error without the cap value.
+ * amount-cap error without the cap value · 11 seamless invite flow
+ * (logged-out landing, register carry-through + auto-join, login `next`
+ * return + already-member state).
  */
 // Playwright loads specs as CJS (no import.meta): resolve from repo root.
 const AUTH = (f: string) => path.join(process.cwd(), "tests", "e2e", ".auth", f);
@@ -27,6 +30,8 @@ const AUTH = (f: string) => path.join(process.cwd(), "tests", "e2e", ".auth", f)
 const A = "کاربر الف";
 const B_MEMBER = "مهمان یک"; // user B's member row (claimed guest)
 const GUEST = "مهمان دو";
+const D_GUEST = "مهمان سه"; // claimed in scenario 11 via the register journey
+const E_GUEST = "مهمان چهار"; // stays unclaimed; its invite drives the login-next path
 
 let ctxA: BrowserContext;
 let ctxB: BrowserContext;
@@ -115,11 +120,12 @@ test("scenario 2: create group, add guests, invite + claim by user B", async () 
   await guestRow.getByRole("button", { name: "ارسال دعوت" }).click();
   await expect(pageA.getByText("دعوت ارسال شد.")).toBeVisible();
 
-  // User B claims the guest membership from the emailed link.
+  // User B claims the guest membership from the emailed link. Seamless
+  // invite flow: B is already logged in, so landing on the link previews
+  // the invitation and accepts it automatically — no button click.
   const token = await latestOutboxToken("b@e2e.test");
   await pageB.goto(`/accept-invite?token=${token}`);
-  await pageB.getByRole("button", { name: "قبول دعوت" }).click();
-  await expect(pageB.getByText("دعوت قبول شد؛ حالا عضو گروه هستید.")).toBeVisible();
+  await expect(pageB.getByText("عضو گروه شدید")).toBeVisible();
 
   await pageB.goto(groupUrl);
   await pageB.getByRole("tab", { name: "اعضا" }).click();
@@ -385,4 +391,91 @@ test("scenario 10: Persian-digit input, Jalali month names, amount cap error hid
   const monthSelect = pageA.getByLabel("ماه");
   await expect(monthSelect.locator("option", { hasText: "فروردین" })).toHaveCount(1);
   await expect(monthSelect.locator("option", { hasText: "اسفند" })).toHaveCount(1);
+});
+
+test("scenario 11: seamless invite — logged-out landing, register carry-through + auto-join, login next + already-member", async ({
+  browser,
+}) => {
+  // The owner adds two more guests and invites both.
+  await pageA.goto(groupUrl);
+  await pageA.getByRole("tab", { name: "اعضا" }).click();
+  for (const [name, email] of [
+    [D_GUEST, "d@e2e.test"],
+    [E_GUEST, "e@e2e.test"],
+  ] as const) {
+    await pageA.getByLabel("نام نمایشی").fill(name);
+    await pageA.getByRole("button", { name: "افزودن مهمان" }).click();
+    await expect(pageA.getByText(name, { exact: true }).first()).toBeVisible();
+    const row = pageA.locator("li").filter({ hasText: name }).filter({ hasText: "مهمان" });
+    await row.getByLabel("ایمیل دعوت").fill(email);
+    await row.getByRole("button", { name: "ارسال دعوت" }).click();
+    await expect(pageA.getByText("دعوت ارسال شد.").first()).toBeVisible();
+  }
+
+  // — Part 1: a brand-new invitee registers from the invite and is
+  // auto-joined. The context carries its own x-forwarded-for so the
+  // register/request rate limit (3/hour/IP) gets a fresh bucket instead
+  // of colliding with the suite's seeded users.
+  const inviteTokenD = await latestOutboxToken("d@e2e.test");
+  const ctxD = await browser.newContext({
+    extraHTTPHeaders: { "x-forwarded-for": "10.11.0.1" },
+  });
+  const pageD = await ctxD.newPage();
+  try {
+    await pageD.goto(`/accept-invite?token=${inviteTokenD}`);
+    // The logged-out landing names the group and offers both doors —
+    // no error and no "log in, then click the link again" dead end.
+    await expect(
+      pageD.getByText("شما به گروه «گروه سفر آزمایشی» دعوت شده‌اید"),
+    ).toBeVisible();
+    await expect(pageD.getByRole("link", { name: "حساب دارم — ورود" })).toBeVisible();
+    await pageD.getByRole("link", { name: "ساخت حساب و پیوستن" }).click();
+    await expect(pageD).toHaveURL(/\/register\?invite=/);
+    // The invited email arrives pre-filled (editable, not locked).
+    await expect(pageD.getByLabel("ایمیل")).toHaveValue("d@e2e.test");
+    await pageD.getByRole("button", { name: "ارسال لینک ثبت‌نام" }).click();
+    await expect(pageD.getByText("صندوق ورودی را بررسی کنید")).toBeVisible();
+
+    // The completion link in the registration email carries the invite
+    // (server-side carry), so it survives the email round-trip.
+    const completePath = await latestOutboxLinkPath("d@e2e.test", "/register/complete");
+    expect(completePath).toContain("invite=");
+    await pageD.goto(completePath);
+    await pageD.getByLabel("نام نمایشی").fill("کاربر د");
+    await pageD.getByLabel("رمز عبور").fill("e2e-password-d1");
+    await pageD.getByRole("button", { name: "ساخت حساب" }).click();
+
+    // Finishing registration hands straight back to the invite, which
+    // auto-joins; one more click lands inside the group.
+    await expect(pageD).toHaveURL(/\/accept-invite\?token=/);
+    await expect(pageD.getByText("عضو گروه شدید")).toBeVisible();
+    await pageD.getByRole("link", { name: /ورود به گروه/ }).click();
+    await expect(pageD).toHaveURL(new RegExp(`/app/groups/${groupId}$`));
+    await expect(pageD.getByRole("heading", { name: "گروه سفر آزمایشی" })).toBeVisible();
+  } finally {
+    await ctxD.close();
+  }
+
+  // — Part 2: an existing user takes the login door; login returns to
+  // the invite via `next`, and auto-accept reports the existing
+  // membership (user B is already in the group via «مهمان یک»).
+  const inviteTokenE = await latestOutboxToken("e@e2e.test");
+  const ctxE = await browser.newContext();
+  const pageE = await ctxE.newPage();
+  try {
+    await pageE.goto(`/accept-invite?token=${inviteTokenE}`);
+    await expect(
+      pageE.getByText("شما به گروه «گروه سفر آزمایشی» دعوت شده‌اید"),
+    ).toBeVisible();
+    await pageE.getByRole("link", { name: "حساب دارم — ورود" }).click();
+    await expect(pageE).toHaveURL(/\/login\?next=/);
+    await pageE.getByLabel("ایمیل").fill(USER_B.email);
+    await pageE.getByLabel("رمز عبور").fill(USER_B.password);
+    await pageE.getByRole("button", { name: "ورود", exact: true }).click();
+    await expect(pageE).toHaveURL(/\/accept-invite\?token=/);
+    await expect(pageE.getByText("شما از قبل عضو این گروه هستید.")).toBeVisible();
+    await expect(pageE.getByRole("link", { name: /ورود به گروه/ })).toBeVisible();
+  } finally {
+    await ctxE.close();
+  }
 });

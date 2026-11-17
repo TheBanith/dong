@@ -67,6 +67,7 @@ async function findUserByEmail(email: string): Promise<UserRow | null> {
  */
 export async function requestRegistration(
   emailRaw: string,
+  opts: { inviteToken?: string | null } = {},
   clock: Clock = systemClock,
 ): Promise<void> {
   const email = normalizeEmail(emailRaw);
@@ -77,7 +78,14 @@ export async function requestRegistration(
   }
   await withPrivilegedTransaction(async (client) => {
     const issued = await issueToken({ purpose: "REGISTER", email, clock, client });
-    const link = `${appBaseUrl()}/register/complete?token=${encodeURIComponent(issued.raw)}`;
+    // Seamless invite flow: a pending invitation is appended to the
+    // completion link, so finishing registration can hand the browser
+    // straight back to /accept-invite. The response stays identical
+    // either way (anti-enumeration is unaffected).
+    const inviteSuffix = opts.inviteToken
+      ? `&invite=${encodeURIComponent(opts.inviteToken)}`
+      : "";
+    const link = `${appBaseUrl()}/register/complete?token=${encodeURIComponent(issued.raw)}${inviteSuffix}`;
     await enqueueEmail(client, registrationEmail(email, link));
   });
   logger.info("registration link queued");

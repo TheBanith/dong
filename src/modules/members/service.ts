@@ -23,7 +23,7 @@ import { normalizeEmail } from "@/modules/auth/validation";
 import { aggregateGroupBalances } from "@/modules/balances/service";
 import { createNotificationsForEvent } from "@/modules/notifications/service";
 
-import { consumeInvitation, issueInvitation } from "./invitations";
+import { consumeInvitation, findInvitation, issueInvitation } from "./invitations";
 
 /**
  * Membership service (GRP-2..6): guests, invitations & claim, roles,
@@ -177,6 +177,36 @@ export async function inviteMember(
   });
   logger.info("member invited", { group_id: groupId, member_id: memberId });
   return { member: toPublicMember(result.member), expires_at: result.expiresAt.toISOString() };
+}
+
+export interface InvitationPreview {
+  group_id: string;
+  group_name: string;
+  email: string;
+}
+
+/**
+ * Public preview behind the invite landing page (seamless invite flow).
+ * The one-time token IS the credential (7-day TTL), so an unauthenticated
+ * holder may learn the group name and the invited email — no more than the
+ * invitation email itself already told them. Runs on the privileged path
+ * like acceptance and NEVER consumes the token, so previewing is safe to
+ * repeat and the link stays usable until it is accepted or expires.
+ */
+export async function previewInvitation(
+  rawToken: string,
+  clock: Clock = systemClock,
+): Promise<InvitationPreview> {
+  const preview = await withPrivilegedTransaction(async (client) => {
+    const invitation = await findInvitation(client, rawToken, clock);
+    const { rows } = await client.query<{ id: string; name: string; deleted_at: Date | null }>(
+      "SELECT id, name, deleted_at FROM groups WHERE id = $1",
+      [invitation.group_id],
+    );
+    if (rows.length === 0 || rows[0].deleted_at) throw groupNotFound();
+    return { group_id: rows[0].id, group_name: rows[0].name, email: invitation.email };
+  });
+  return preview;
 }
 
 /**

@@ -1,15 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button, Input } from "@/components/ui";
 import { t } from "@/i18n";
+import { rememberPendingInvite } from "@/lib/pending-invite";
 
-export default function RegisterRequestForm() {
-  const [email, setEmail] = useState("");
+export default function RegisterRequestForm({
+  inviteToken,
+  initialEmail,
+}: {
+  inviteToken?: string | null;
+  initialEmail?: string;
+}) {
+  const [email, setEmail] = useState(initialEmail ?? "");
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Seamless invite flow: remember the pending invitation in this browser
+  // as a fallback carry; the primary carry is the invite_token sent with
+  // the request, which the server embeds in the completion email link.
+  useEffect(() => {
+    if (inviteToken) rememberPendingInvite(inviteToken);
+  }, [inviteToken]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -19,7 +33,10 @@ export default function RegisterRequestForm() {
       const res = await fetch("/api/v1/auth/register/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          ...(inviteToken ? { invite_token: inviteToken } : {}),
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);

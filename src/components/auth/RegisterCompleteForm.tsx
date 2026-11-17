@@ -5,8 +5,15 @@ import { useState } from "react";
 
 import { Button, Input } from "@/components/ui";
 import { t } from "@/i18n";
+import { acceptInvitePath, clearPendingInvite, readPendingInvite } from "@/lib/pending-invite";
 
-export default function RegisterCompleteForm({ token }: { token: string }) {
+export default function RegisterCompleteForm({
+  token,
+  invite,
+}: {
+  token: string;
+  invite?: string | null;
+}) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -27,7 +34,12 @@ export default function RegisterCompleteForm({ token }: { token: string }) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.error?.message ?? t("common.error"));
       }
-      router.push("/app");
+      // Seamless invite flow: the invite carried in the completion link
+      // wins; the browser-remembered invite is the fallback. Either way
+      // the new user lands back on the invite, which auto-joins them.
+      const pending = invite ?? readPendingInvite();
+      clearPendingInvite();
+      router.push(pending ? acceptInvitePath(pending) : "/app");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("common.error"));
     } finally {

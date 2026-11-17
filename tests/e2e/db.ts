@@ -56,3 +56,24 @@ export async function latestOutboxToken(email: string): Promise<string> {
   if (!match) throw new Error(`no token link in outbox email for ${email}`);
   return match[1];
 }
+
+/**
+ * Extracts the path+query of the first link containing `marker` from the
+ * newest outbox email to `email` — e.g. the registration completion link,
+ * which in the seamless invite flow also carries the `invite` parameter.
+ * The path form keeps the link usable against the E2E base URL regardless
+ * of the APP_BASE_URL the email was rendered with.
+ */
+export async function latestOutboxLinkPath(email: string, marker: string): Promise<string> {
+  const { rows } = await e2ePool.query<{ text_body: string }>(
+    "SELECT text_body FROM email_outbox WHERE lower(to_email) = lower($1) ORDER BY created_at DESC LIMIT 1",
+    [email],
+  );
+  if (rows.length === 0) throw new Error(`no outbox email for ${email}`);
+  const match = new RegExp(`https?://\\S*${marker.replace(/\//g, "\\/")}\\S*`).exec(
+    rows[0].text_body,
+  );
+  if (!match) throw new Error(`no ${marker} link in outbox email for ${email}`);
+  const url = new URL(match[0]);
+  return url.pathname + url.search;
+}

@@ -67,6 +67,34 @@ export async function issueInvitation(
 }
 
 /**
+ * Read-only lookup for the invite landing page preview: resolves the raw
+ * token to its invitation row WITHOUT consuming it (no UPDATE), classified
+ * into the same TOKEN_INVALID / TOKEN_USED / TOKEN_EXPIRED errors that
+ * consumeInvitation produces.
+ */
+export async function findInvitation(
+  client: PoolClient,
+  raw: string,
+  clock: Clock = systemClock,
+): Promise<InvitationRow> {
+  const { rows } = await client.query<InvitationRow>(
+    `SELECT id, group_id, member_id, email, expires_at, used_at, created_at
+       FROM invitations WHERE token_hash = $1`,
+    [hashToken(raw)],
+  );
+  if (rows.length === 0) {
+    throw new ApiError("TOKEN_INVALID", t("errors.tokenInvalid"), 400);
+  }
+  if (rows[0].used_at) {
+    throw new ApiError("TOKEN_USED", t("errors.tokenUsed"), 400);
+  }
+  if (rows[0].expires_at <= clock.now()) {
+    throw new ApiError("TOKEN_EXPIRED", t("errors.tokenExpired"), 400);
+  }
+  return rows[0];
+}
+
+/**
  * Consume an invitation atomically inside the caller's transaction: the
  * UPDATE only matches an unused, unexpired row. On failure the row is
  * classified into TOKEN_USED / TOKEN_EXPIRED / TOKEN_INVALID, exactly like

@@ -6,8 +6,10 @@ import { useState } from "react";
 
 import { Button, Input } from "@/components/ui";
 import { t } from "@/i18n";
+import { acceptInvitePath, clearPendingInvite, readPendingInvite } from "@/lib/pending-invite";
+import { safeRelativeNext } from "@/lib/safe-next";
 
-export default function LoginForm() {
+export default function LoginForm({ next }: { next?: string | null }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,6 +29,20 @@ export default function LoginForm() {
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.error?.message ?? t("common.error"));
+      }
+      // Seamless invite flow: an explicit safe `next` wins; otherwise a
+      // pending invitation remembered in this browser takes the user
+      // back to the invite; failing both, the app home.
+      const target = safeRelativeNext(next);
+      if (target) {
+        router.push(target);
+        return;
+      }
+      const pending = readPendingInvite();
+      if (pending) {
+        clearPendingInvite();
+        router.push(acceptInvitePath(pending));
+        return;
       }
       router.push("/app");
     } catch (err) {

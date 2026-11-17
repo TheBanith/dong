@@ -18,12 +18,12 @@ export const POST = apiHandler(async (req, ctx) => {
     RATE_LIMITS.registerPerIp.limit,
     RATE_LIMITS.registerPerIp.windowMs,
   );
-  const { email } = registerRequestSchema.parse(await readJsonBody(req));
+  const { email, invite_token } = registerRequestSchema.parse(await readJsonBody(req));
   enforceRateLimit(
     `link:email:${email}`,
     RATE_LIMITS.linkPerEmail.limit,
     RATE_LIMITS.linkPerEmail.windowMs,
   );
-  await requestRegistration(email);
+  await requestRegistration(email, { inviteToken: invite_token });
   return NextResponse.json({ ok: true }, { status: 200 });
 });
