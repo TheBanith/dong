@@ -242,7 +242,9 @@ test("scenario 5: edit an expense, version history, soft delete", async () => {
 
   await expect(pageA.getByRole("heading", { name: "ناهار و شام" })).toBeVisible();
   // Version history: v1 = create, v2 = update (optimistic-locking edit).
-  await expect(pageA.getByText(/نسخه\s+2:\s+ویرایش/)).toBeVisible();
+  // Redesign R4: the version number renders in Persian digits like every
+  // other displayed count.
+  await expect(pageA.getByText(/نسخه\s+۲:\s+ویرایش/)).toBeVisible();
 
   await pageA.getByRole("button", { name: "حذف هزینه" }).click();
   await expect(pageA).toHaveURL(new RegExp(`/app/groups/${groupId}$`));
@@ -272,8 +274,12 @@ test("scenarios 6+7: settlement from a simplify suggestion, over-debt warning, v
 
   // Scenario 7: the suggestion offers exactly guest → A, 30,000.
   // Redesign R2: suggestions live in the «بالانس‌ها» tab, next to balances.
+  // Redesign R4: member avatars sit between the two names in the row, so
+  // the pair is matched by row filters instead of one contiguous string.
   await pageA.getByRole("tab", { name: "بالانس‌ها" }).click();
-  await expect(pageA.getByText(/مهمان تسویه به کاربر الف/)).toBeVisible();
+  await expect(
+    pageA.locator("li").filter({ hasText: "مهمان تسویه" }).filter({ hasText: "کاربر الف" }).first(),
+  ).toBeVisible();
   await expect(pageA.getByText("۳۰٬۰۰۰ تومان").first()).toBeVisible();
 
   // Scenario 6 (warning half): settling more than the debt warns (BAL-3).

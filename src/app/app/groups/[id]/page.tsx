@@ -11,9 +11,19 @@ import { AddGuestForm, InviteMemberForm } from "@/components/groups/MemberForms"
 import PersonalBalanceCard from "@/components/groups/PersonalBalanceCard";
 import SettlementPanel from "@/components/settlements/SettlementPanel";
 import SettlementSuggestions from "@/components/settlements/SettlementSuggestions";
-import { Badge, Card } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  buttonClassName,
+  Card,
+  CategoryIcon,
+  EmptyState,
+  IconPlus,
+  IconReceipt,
+  IconUsers,
+} from "@/components/ui";
 import { t } from "@/i18n";
-import { formatToman } from "@/lib/digits";
+import { formatToman, toFaDigits } from "@/lib/digits";
 import { formatJalaliDate } from "@/lib/jalali";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
@@ -103,13 +113,25 @@ export default async function GroupPage({
   const myBalance = balances.find((b) => b.member_id === myMember.id)?.balance ?? null;
   const categoryName = (categoryId: string | null) =>
     categoryId ? categories.find((c) => c.id === categoryId)?.name : undefined;
+  const memberName = (memberId: string) =>
+    members.find((m) => m.id === memberId)?.display_name ?? memberId;
 
   const expensesPanel = (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t("expenses.title")}</h2>
         {expenses.length === 0 ? (
-          <p className="text-muted">{t("expenses.noExpenses")}</p>
+          <EmptyState
+            icon={<IconReceipt className="size-6" />}
+            title={t("expenses.noExpenses")}
+            hint={t("expenses.noExpensesHint")}
+            action={
+              <a href="#add-expense" className={buttonClassName({ size: "sm" })}>
+                <IconPlus className="size-4" />
+                {t("expenses.addFirst")}
+              </a>
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-2">
             {expenses.map((e) => (
@@ -118,10 +140,36 @@ export default async function GroupPage({
                   href={`/app/groups/${group.id}/expenses/${e.id}`}
                   className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2 shadow-card hover:bg-surface-raised"
                 >
-                  <span className="flex items-center gap-2">
-                    <span>{e.description}</span>
-                    {categoryName(e.category_id) ? (
-                      <Badge variant="accent">{categoryName(e.category_id)}</Badge>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="flex items-center gap-2">
+                      <span>{e.description}</span>
+                      {categoryName(e.category_id) ? (
+                        <Badge variant="accent" className="gap-1">
+                          <CategoryIcon name={categoryName(e.category_id)} className="size-3.5" />
+                          {categoryName(e.category_id)}
+                        </Badge>
+                      ) : null}
+                    </span>
+                    {e.payers.length > 0 ? (
+                      <span className="flex items-center gap-1.5 text-sm text-muted">
+                        <span className="flex">
+                          {e.payers.slice(0, 3).map((p, i) => (
+                            <Avatar
+                              key={p.member_id}
+                              seed={p.member_id}
+                              name={memberName(p.member_id)}
+                              size="sm"
+                              className={
+                                i > 0 ? "-ms-2 ring-2 ring-surface" : "ring-2 ring-surface"
+                              }
+                            />
+                          ))}
+                        </span>
+                        <span>
+                          {memberName(e.payers[0].member_id)}
+                          {e.payers.length > 1 ? ` +${toFaDigits(e.payers.length - 1)}` : ""}
+                        </span>
+                      </span>
                     ) : null}
                   </span>
                   <span className="text-left">
@@ -173,6 +221,7 @@ export default async function GroupPage({
                 className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2 shadow-card"
               >
                 <span className="flex items-center gap-2">
+                  <Avatar seed={b.member_id} name={b.display_name} size="sm" />
                   <span className="font-medium">{b.display_name}</span>
                   <Badge variant={badgeVariant}>{t(`balances.${state}`)}</Badge>
                 </span>
@@ -226,6 +275,13 @@ export default async function GroupPage({
   const membersPanel = (
     <section className="flex flex-col gap-3">
       <h2 className="text-lg font-semibold">{t("members.title")}</h2>
+      {members.length === 1 ? (
+        <EmptyState
+          icon={<IconUsers className="size-6" />}
+          title={t("members.onlyYou")}
+          hint={t("members.onlyYouHint")}
+        />
+      ) : null}
       <ul className="flex flex-col gap-3">
         {members.map((m) => (
           <li
@@ -233,6 +289,7 @@ export default async function GroupPage({
             className="rounded-card border border-border bg-surface px-4 py-3 shadow-card"
           >
             <div className="flex flex-wrap items-center gap-2">
+              <Avatar seed={m.id} name={m.display_name} size="sm" />
               <span className="font-medium">{m.display_name}</span>
               <Badge>{roleLabel(m.role)}</Badge>
               <Badge>{statusLabel(m.status)}</Badge>
@@ -274,6 +331,7 @@ export default async function GroupPage({
             className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
           >
             <span className="flex items-center gap-2">
+              <CategoryIcon name={c.name} className="size-4 text-muted" />
               {c.name}
               {c.is_system ? <Badge>{t("categories.system")}</Badge> : null}
               {c.archived_at ? <Badge>{t("categories.archived")}</Badge> : null}
@@ -296,7 +354,7 @@ export default async function GroupPage({
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
         <Link href="/app" className="text-accent underline">
-          ← {t("groups.title")}
+          → {t("groups.title")}
         </Link>
       </p>
       <h1 className="text-2xl font-bold">{group.name}</h1>

@@ -5,7 +5,18 @@ import { useEffect, useRef, useState } from "react";
 
 import JalaliDatePicker from "@/components/dates/JalaliDatePicker";
 import { useGroupTabs, type SettlementPrefill } from "@/components/groups/group-tabs-context";
-import { Badge, Button, Field, Input, MoneyInput, Select } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  IconCheck,
+  IconExchange,
+  Input,
+  MoneyInput,
+  Select,
+} from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, normalizeDigits } from "@/lib/digits";
 import { fieldErrorMessage, focusFirstFieldError } from "@/lib/field-errors";
@@ -295,6 +306,7 @@ export default function SettlementPanel({
         </Field>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Button type="submit" className="text-sm" disabled={busy}>
+          <IconCheck className="size-4" />
           {t("settlements.submit")}
         </Button>
       </form>
@@ -302,7 +314,11 @@ export default function SettlementPanel({
       <section className="flex flex-col gap-3">
         <h3 className="text-base font-semibold">{t("settlements.title")}</h3>
         {settlements.length === 0 ? (
-          <p className="text-muted">{t("settlements.noSettlements")}</p>
+          <EmptyState
+            icon={<IconExchange className="size-6" />}
+            title={t("settlements.noSettlements")}
+            hint={t("settlements.noSettlementsHint")}
+          />
         ) : (
           <ul className="flex flex-col gap-2">
             {settlements.map((s) => (
@@ -311,8 +327,15 @@ export default function SettlementPanel({
                 className="rounded-card border border-border bg-surface px-4 py-3 shadow-card"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span>
-                    {nameOf(s.payer_member_id)} {t("settlements.to")} {nameOf(s.receiver_member_id)}
+                  <span className="flex items-center gap-1.5">
+                    <Avatar seed={s.payer_member_id} name={nameOf(s.payer_member_id)} size="sm" />
+                    {nameOf(s.payer_member_id)} {t("settlements.to")}{" "}
+                    <Avatar
+                      seed={s.receiver_member_id}
+                      name={nameOf(s.receiver_member_id)}
+                      size="sm"
+                    />
+                    {nameOf(s.receiver_member_id)}
                   </span>
                   <span className="text-muted">
                     {formatToman(BigInt(s.amount))} {t("money.toman")} ·{" "}

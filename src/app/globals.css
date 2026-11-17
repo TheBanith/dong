@@ -72,6 +72,21 @@
   --danger-border: #fca5a5;
   --warning: #b45309;
   --warning-soft: #fffbeb;
+  /* Avatar palette (Redesign R4): six soft bg/ink pairs for member
+     initial avatars. The ink on each bg meets WCAG AA ≥ 4.5:1 in both
+     themes; Avatar picks a pair deterministically from the member id. */
+  --avatar-1: #ccfbf1;
+  --avatar-1-ink: #115e59;
+  --avatar-2: #e0f2fe;
+  --avatar-2-ink: #075985;
+  --avatar-3: #ffe4e6;
+  --avatar-3-ink: #9f1239;
+  --avatar-4: #fef3c7;
+  --avatar-4-ink: #92400e;
+  --avatar-5: #ede9fe;
+  --avatar-5-ink: #5b21b6;
+  --avatar-6: #ecfccb;
+  --avatar-6-ink: #3f6212;
   --elevation-card: 0 1px 2px rgb(23 32 29 / 0.05), 0 1px 3px rgb(23 32 29 / 0.07);
 }
 
@@ -100,6 +115,19 @@
     --danger-border: #7f2d35;
     --warning: #fbbf24;
     --warning-soft: #2e230a;
+    /* Avatar palette, dark theme (see the light-theme note above). */
+    --avatar-1: #042f2e;
+    --avatar-1-ink: #5eead4;
+    --avatar-2: #082f49;
+    --avatar-2-ink: #7dd3fc;
+    --avatar-3: #4c0519;
+    --avatar-3-ink: #fda4af;
+    --avatar-4: #451a03;
+    --avatar-4-ink: #fcd34d;
+    --avatar-5: #2e1065;
+    --avatar-5-ink: #c4b5fd;
+    --avatar-6: #1a2e05;
+    --avatar-6-ink: #bef264;
     --elevation-card: 0 1px 2px rgb(0 0 0 / 0.4);
   }
 }
@@ -126,6 +154,18 @@
   --color-danger-border: var(--danger-border);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-avatar-1: var(--avatar-1);
+  --color-avatar-1-ink: var(--avatar-1-ink);
+  --color-avatar-2: var(--avatar-2);
+  --color-avatar-2-ink: var(--avatar-2-ink);
+  --color-avatar-3: var(--avatar-3);
+  --color-avatar-3-ink: var(--avatar-3-ink);
+  --color-avatar-4: var(--avatar-4);
+  --color-avatar-4-ink: var(--avatar-4-ink);
+  --color-avatar-5: var(--avatar-5);
+  --color-avatar-5-ink: var(--avatar-5-ink);
+  --color-avatar-6: var(--avatar-6);
+  --color-avatar-6-ink: var(--avatar-6-ink);
   --shadow-card: var(--elevation-card);
   --radius-control: 0.5rem;
   --radius-card: 0.75rem;

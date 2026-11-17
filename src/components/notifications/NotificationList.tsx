@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, EmptyState, IconBell } from "@/components/ui";
 import { t } from "@/i18n";
 import { toFaDigits } from "@/lib/digits";
+import { formatJalaliDateTime } from "@/lib/jalali";
 import type { PublicNotification } from "@/modules/notifications/service";
 
 interface Props {
@@ -13,14 +14,6 @@ interface Props {
   initialUnreadCount: number;
   /** group_id → group name, for context in the cross-group list. */
   groupNames: Record<string, string>;
-}
-
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat("fa-IR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Tehran",
-  }).format(new Date(iso));
 }
 
 /**
@@ -82,7 +75,11 @@ export default function NotificationList({
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {items.length === 0 ? (
-        <p className="text-muted">{t("notifications.empty")}</p>
+        <EmptyState
+          icon={<IconBell className="size-6" />}
+          title={t("notifications.empty")}
+          hint={t("notifications.emptyHint")}
+        />
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((n) => (
@@ -103,7 +100,7 @@ export default function NotificationList({
                   ) : null}
                 </span>
                 <span className="text-sm">{n.summary}</span>
-                <span className="text-xs text-faint">{formatDateTime(n.created_at)}</span>
+                <span className="text-xs text-faint">{formatJalaliDateTime(n.created_at)}</span>
               </div>
               {n.is_read ? null : (
                 <Button

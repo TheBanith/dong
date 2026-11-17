@@ -38,7 +38,7 @@ export default async function NewExpensePage({ params }: { params: Promise<{ id:
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
         <Link href={`/app/groups/${group.id}`} className="text-accent underline">
-          ← {group.name}
+          → {group.name}
         </Link>
       </p>
       <h1 className="text-2xl font-bold">{t("expenses.add")}</h1>

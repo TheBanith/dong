@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import LogoutButtons from "@/components/auth/LogoutButtons";
 import CreateGroupForm from "@/components/groups/CreateGroupForm";
-import { Badge, buttonClassName } from "@/components/ui";
+import { Badge, buttonClassName, EmptyState, IconBell, IconUsers } from "@/components/ui";
 import { t } from "@/i18n";
 import { toFaDigits } from "@/lib/digits";
 import { sessionFromCookies } from "@/modules/auth/guard";
@@ -34,6 +34,7 @@ export default async function AppPage() {
           href="/app/notifications"
           className={buttonClassName({ variant: "outline", size: "sm", className: "relative" })}
         >
+          <IconBell className="size-4" />
           {t("notifications.title")}
           {unreadCount > 0 ? (
             <span className="absolute -top-2 -end-2 rounded-full bg-danger px-1.5 py-0.5 text-xs font-bold text-on-danger">
@@ -49,7 +50,15 @@ export default async function AppPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">{t("groups.title")}</h2>
         {groups.length === 0 ? (
-          <p className="text-muted">{t("groups.noGroups")}</p>
+          <EmptyState
+            icon={<IconUsers className="size-6" />}
+            title={t("groups.noGroups")}
+            action={
+              <a href="#create-group" className={buttonClassName({ size: "sm" })}>
+                {t("groups.create")}
+              </a>
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-2">
             {groups.map((g) => (
@@ -69,7 +78,10 @@ export default async function AppPage() {
         )}
       </section>
 
-      <section className="rounded-card border border-border bg-surface p-4 shadow-card">
+      <section
+        id="create-group"
+        className="scroll-mt-4 rounded-card border border-border bg-surface p-4 shadow-card"
+      >
         <h2 className="mb-3 text-lg font-semibold">{t("groups.create")}</h2>
         <CreateGroupForm />
       </section>

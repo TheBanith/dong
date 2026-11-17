@@ -1,8 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
-import { Button, buttonClassName } from "@/components/ui";
+import {
+  Button,
+  buttonClassName,
+  IconExchange,
+  IconPlus,
+  IconReceipt,
+  IconScale,
+  IconTag,
+  IconUsers,
+  type IconProps,
+} from "@/components/ui";
 import { t } from "@/i18n";
 
 import {
@@ -18,6 +28,16 @@ const TAB_LABELS: Record<GroupTabKey, string> = {
   settlements: t("settlements.title"),
   members: t("members.title"),
   categories: t("categories.title"),
+};
+
+/** Redesign R4: one stroke icon per tab (decorative — the label text
+ *  remains the accessible name). */
+const TAB_ICONS: Record<GroupTabKey, ComponentType<IconProps>> = {
+  expenses: IconReceipt,
+  balances: IconScale,
+  settlements: IconExchange,
+  members: IconUsers,
+  categories: IconTag,
 };
 
 function tabFromUrl(): GroupTabKey {
@@ -101,20 +121,24 @@ export default function GroupTabs({
     >
       <div className="flex flex-col gap-6">
         <div role="tablist" aria-label={t("groups.title")} className="flex gap-2 overflow-x-auto">
-          {GROUP_TABS.map((tab) => (
-            <Button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab}
-              variant={activeTab === tab ? "primary" : "outline"}
-              size="sm"
-              className="shrink-0 whitespace-nowrap"
-              onClick={() => goToTab(tab)}
-            >
-              {TAB_LABELS[tab]}
-            </Button>
-          ))}
+          {GROUP_TABS.map((tab) => {
+            const TabIcon = TAB_ICONS[tab];
+            return (
+              <Button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                variant={activeTab === tab ? "primary" : "outline"}
+                size="sm"
+                className="shrink-0 whitespace-nowrap"
+                onClick={() => goToTab(tab)}
+              >
+                <TabIcon className="size-4" />
+                {TAB_LABELS[tab]}
+              </Button>
+            );
+          })}
         </div>
 
         <div role="tabpanel">{panels[activeTab]}</div>
@@ -130,6 +154,7 @@ export default function GroupTabs({
             onClick={onAddExpenseClick}
             className={buttonClassName({ className: "w-full" })}
           >
+            <IconPlus className="size-5" />
             {t("expenses.add")}
           </a>
         </div>

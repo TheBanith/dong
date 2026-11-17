@@ -64,6 +64,22 @@ export function formatJalaliDate(iso: string): string {
 }
 
 /**
+ * Full timestamp display for instants (notification timestamps):
+ * Jalali date + Tehran wall-clock time with Persian digits, e.g.
+ * «۲۶ آبان ۱۴۰۵، ۱۷:۵۶». The fa-IR Intl formatter IS the Jalali
+ * rendering (the platform calendar), centralised here (Redesign R4) so
+ * every UI timestamp comes from this module; output is identical to
+ * the formatter components previously hand-rolled inline.
+ */
+export function formatJalaliDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Tehran",
+  }).format(new Date(iso));
+}
+
+/**
  * Weekday index in the Persian week (0 = شنبه … 6 = جمعه) for a Jalali
  * date — the column order of the date-picker grid.
  */

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import JalaliDatePicker from "@/components/dates/JalaliDatePicker";
-import { Button, Field, Input, MoneyInput, Select } from "@/components/ui";
+import { Avatar, Button, Field, Input, MoneyInput, Select } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, normalizeDigits, toFaDigits } from "@/lib/digits";
 import { fieldErrorMessage, focusFirstFieldError } from "@/lib/field-errors";
@@ -1280,7 +1280,10 @@ export default function ExpenseForm({
             <ul className="mt-1 flex flex-col gap-1">
               {preview.map((s) => (
                 <li key={s.member_id} className="flex justify-between">
-                  <span>{memberName(s.member_id)}</span>
+                  <span className="flex items-center gap-1.5">
+                    <Avatar seed={s.member_id} name={memberName(s.member_id)} size="sm" />
+                    {memberName(s.member_id)}
+                  </span>
                   <span>
                     {formatToman(BigInt(s.share_amount))} {t("money.toman")}
                   </span>

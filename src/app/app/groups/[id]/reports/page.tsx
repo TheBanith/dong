@@ -2,9 +2,17 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { systemClock } from "@/adapters/clock";
-import { Button, buttonClassName, Field, Select } from "@/components/ui";
+import {
+  Button,
+  buttonClassName,
+  CategoryIcon,
+  EmptyState,
+  Field,
+  IconChart,
+  Select,
+} from "@/components/ui";
 import { t } from "@/i18n";
-import { formatToman } from "@/lib/digits";
+import { formatToman, toFaDigits } from "@/lib/digits";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
 import { tehranToday } from "@/modules/expenses/validation";
@@ -43,7 +51,7 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
         <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
           <p>
             <Link href={`/app/groups/${id}`} className="text-accent underline">
-              ← {t("common.back")}
+              → {t("common.back")}
             </Link>
           </p>
           <h1 className="text-2xl font-bold">{t("reports.title")}</h1>
@@ -61,7 +69,7 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
         <Link href={`/app/groups/${id}`} className="text-accent underline">
-          ← {t("common.back")}
+          → {t("common.back")}
         </Link>
       </p>
       <h1 className="text-2xl font-bold">{t("reports.title")}</h1>
@@ -71,7 +79,7 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
           <Select name="year" defaultValue={report.year} className="text-sm">
             {years.map((y) => (
               <option key={y} value={y}>
-                {y}
+                {toFaDigits(y)}
               </option>
             ))}
           </Select>
@@ -107,29 +115,53 @@ export default async function GroupReportsPage({ params, searchParams }: Props) 
       </section>
 
       {report.expense_count === 0 ? (
-        <p className="text-muted">{t("reports.empty")}</p>
+        <EmptyState
+          icon={<IconChart className="size-6" />}
+          title={t("reports.empty")}
+          hint={t("reports.emptyHint")}
+        />
       ) : (
         <>
           <section className="flex flex-col gap-3">
             <h2 className="text-lg font-semibold">{t("reports.byCategory")}</h2>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-muted">
-                  <th className="py-1 text-start font-medium">{t("reports.category")}</th>
-                  <th className="py-1 text-start font-medium">{t("reports.amount")}</th>
-                  <th className="py-1 text-start font-medium">{t("reports.count")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.categories.map((c) => (
-                  <tr key={c.category_id ?? "none"} className="border-t border-border">
-                    <td className="py-2">{c.name ?? t("reports.noCategory")}</td>
-                    <td className="py-2">{formatToman(c.total_amount)}</td>
-                    <td className="py-2">{formatToman(c.expense_count)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {/* Redesign R4: category bars — pure CSS, widths relative to
+                the largest category, amounts/counts stay exact text. */}
+            <ul className="flex flex-col gap-3">
+              {report.categories.map((c) => {
+                const max = Math.max(...report.categories.map((x) => x.total_amount), 1);
+                const pct =
+                  report.total_amount > 0
+                    ? Math.round((c.total_amount / report.total_amount) * 100)
+                    : 0;
+                return (
+                  <li key={c.category_id ?? "none"} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="flex items-center gap-1.5">
+                        <CategoryIcon name={c.name} className="size-4 text-muted" />
+                        {c.name ?? t("reports.noCategory")}
+                        <span className="text-faint">
+                          ({t("reports.count")}: {formatToman(c.expense_count)})
+                        </span>
+                      </span>
+                      <span className="font-semibold">
+                        {formatToman(c.total_amount)} {t("money.toman")}
+                        <span className="ms-1 font-normal text-faint">{toFaDigits(pct)}٪</span>
+                      </span>
+                    </div>
+                    <div
+                      className="h-2 overflow-hidden rounded-full bg-surface-raised"
+                      role="img"
+                      aria-label={`${c.name ?? t("reports.noCategory")}: ${formatToman(c.total_amount)} ${t("money.toman")}`}
+                    >
+                      <div
+                        className="h-full rounded-full bg-accent"
+                        style={{ width: `${Math.max(2, (c.total_amount / max) * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
 
           <section className="flex flex-col gap-3">

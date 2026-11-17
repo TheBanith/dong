@@ -1,7 +1,7 @@
 "use client";
 
 import { useGroupTabs, type SettlementPrefill } from "@/components/groups/group-tabs-context";
-import { Button } from "@/components/ui";
+import { Avatar, Button, EmptyState, IconCheck } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 
@@ -33,7 +33,11 @@ export default function SettlementSuggestions({
       <h3 className="text-base font-semibold">{t("settlements.suggestionsTitle")}</h3>
       <p className="text-sm text-muted">{t("settlements.suggestionsHint")}</p>
       {suggestions.length === 0 ? (
-        <p className="text-muted">{t("settlements.noSuggestions")}</p>
+        <EmptyState
+          icon={<IconCheck className="size-6" />}
+          title={t("settlements.noSuggestions")}
+          className="py-6"
+        />
       ) : (
         <ul className="flex flex-col gap-2">
           {suggestions.map((s) => (
@@ -41,8 +45,11 @@ export default function SettlementSuggestions({
               key={`${s.from_member_id}-${s.to_member_id}-${s.amount}`}
               className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2 shadow-card"
             >
-              <span>
-                {nameOf(s.from_member_id)} {t("settlements.to")} {nameOf(s.to_member_id)}
+              <span className="flex items-center gap-1.5">
+                <Avatar seed={s.from_member_id} name={nameOf(s.from_member_id)} size="sm" />
+                {nameOf(s.from_member_id)} {t("settlements.to")}{" "}
+                <Avatar seed={s.to_member_id} name={nameOf(s.to_member_id)} size="sm" />
+                {nameOf(s.to_member_id)}
               </span>
               <span className="flex items-center gap-3">
                 <span className="font-semibold">

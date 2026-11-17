@@ -3,9 +3,9 @@ import { notFound, redirect } from "next/navigation";
 
 import { systemClock } from "@/adapters/clock";
 import ExpenseEditSection from "@/components/expenses/ExpenseEditSection";
-import { Badge } from "@/components/ui";
+import { Avatar, Badge } from "@/components/ui";
 import { t } from "@/i18n";
-import { formatToman } from "@/lib/digits";
+import { formatToman, toFaDigits } from "@/lib/digits";
 import { formatJalaliDate } from "@/lib/jalali";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
@@ -88,7 +88,7 @@ export default async function ExpenseDetailPage({
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <p>
         <Link href={`/app/groups/${group.id}`} className="text-accent underline">
-          ← {group.name}
+          → {group.name}
         </Link>
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +138,10 @@ export default async function ExpenseDetailPage({
               key={p.member_id}
               className="flex justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
             >
-              <span>{memberName(p.member_id)}</span>
+              <span className="flex items-center gap-2">
+                <Avatar seed={p.member_id} name={memberName(p.member_id)} size="sm" />
+                {memberName(p.member_id)}
+              </span>
               <span>
                 {formatToman(BigInt(p.amount))} {t("money.toman")}
               </span>
@@ -159,7 +162,7 @@ export default async function ExpenseDetailPage({
                 <div className="flex justify-between">
                   <span>
                     {item.name}
-                    {item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                    {item.quantity > 1 ? ` × ${toFaDigits(item.quantity)}` : ""}
                   </span>
                   <span>
                     {formatToman(BigInt(item.line_total))} {t("money.toman")}
@@ -168,7 +171,10 @@ export default async function ExpenseDetailPage({
                 <ul className="mt-1 flex flex-col gap-0.5 text-sm text-muted">
                   {item.shares.map((s) => (
                     <li key={s.member_id} className="flex justify-between">
-                      <span>{memberName(s.member_id)}</span>
+                      <span className="flex items-center gap-1.5">
+                        <Avatar seed={s.member_id} name={memberName(s.member_id)} size="sm" />
+                        {memberName(s.member_id)}
+                      </span>
                       <span>
                         {formatToman(BigInt(s.share_amount))} {t("money.toman")}
                       </span>
@@ -209,7 +215,7 @@ export default async function ExpenseDetailPage({
                 <span>
                   {adjustmentLabel(adj.type)} (
                   {adj.mode === "PERCENT"
-                    ? `${(adj.value_permille ?? 0) / 10}٪`
+                    ? `${toFaDigits(String((adj.value_permille ?? 0) / 10)).replace(".", "٫")}٪`
                     : t("expenses.modeFixed")}
                   )
                 </span>
@@ -231,7 +237,10 @@ export default async function ExpenseDetailPage({
               key={s.member_id}
               className="flex justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
             >
-              <span>{memberName(s.member_id)}</span>
+              <span className="flex items-center gap-2">
+                <Avatar seed={s.member_id} name={memberName(s.member_id)} size="sm" />
+                {memberName(s.member_id)}
+              </span>
               <span>
                 {formatToman(BigInt(s.share_amount))} {t("money.toman")}
               </span>
@@ -249,7 +258,7 @@ export default async function ExpenseDetailPage({
               className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface px-4 py-2 shadow-card"
             >
               <span>
-                {t("expenses.version")} {v.version_number}: {changeLabel(v.change_type)}
+                {t("expenses.version")} {toFaDigits(v.version_number)}: {changeLabel(v.change_type)}
               </span>
               <Badge>{memberName(v.edited_by_member_id)}</Badge>
               <span className="text-muted">
