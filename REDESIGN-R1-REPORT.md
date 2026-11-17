@@ -164,3 +164,17 @@ which is how the suites above ran. No repo files were affected.
   (net column, category bars), remaining digit-policy sweep (report
   years, version numbers), back-arrow RTL mirroring, designed empty
   states, avatar initials.
+
+## Deployment addendum — R1 live (2026-11-17)
+
+Commit `ba79fe6` deployed to production the same day: repo rsynced to
+`/opt/dong` (`.env`, `node_modules`, `backups` excluded — the server
+`.env` was never touched) and `scripts/deploy.sh` run on the VPS; it
+ended with `== deploy OK ==` (pre-deploy backup taken, no migrations in
+this release — UI-only, app + worker containers recreated). Verified
+independently from outside: `https://dong.cestmoi.ir` returns 200,
+`/api/health` → `{"status":"ok","db":"up"}`, and the live landing page
+no longer contains the Phase-0 smoke-test figure (۵۷۴٬۰۴۰ / 574040 —
+0 matches) and shows the three new feature bullets («تقسیم دقیق
+هزینه‌ها بین اعضا، تا آخرین تومان» / «بالانس شفاف…» / «پیشنهاد تسویه
+با کمترین پرداخت‌های لازم»).
