@@ -2,11 +2,16 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { systemClock } from "@/adapters/clock";
+import ExpenseForm from "@/components/expenses/ExpenseForm";
 import { AddCategoryForm, ArchiveCategoryButton } from "@/components/groups/CategoryForms";
+import GroupTabs from "@/components/groups/GroupTabs";
+import type { GroupTabKey } from "@/components/groups/group-tabs-context";
 import MemberActions from "@/components/groups/MemberActions";
 import { AddGuestForm, InviteMemberForm } from "@/components/groups/MemberForms";
+import PersonalBalanceCard from "@/components/groups/PersonalBalanceCard";
 import SettlementPanel from "@/components/settlements/SettlementPanel";
-import { Badge, buttonClassName, Card } from "@/components/ui";
+import SettlementSuggestions from "@/components/settlements/SettlementSuggestions";
+import { Badge, Card } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 import { ApiError } from "@/lib/errors";
@@ -21,6 +26,14 @@ import { getSettlementSuggestions, listSettlements } from "@/modules/settlements
 
 export const dynamic = "force-dynamic";
 
+const TAB_KEYS: readonly GroupTabKey[] = [
+  "expenses",
+  "balances",
+  "settlements",
+  "members",
+  "categories",
+];
+
 function roleLabel(role: string): string {
   if (role === "OWNER") return t("members.roleOwner");
   if (role === "ADMIN") return t("members.roleAdmin");
@@ -33,13 +46,28 @@ function statusLabel(status: string): string {
   return t("members.statusInactive");
 }
 
-/** Group detail: members (with role/status badges), categories, and the
- *  Admin+/Owner management forms. Non-members get a 404 (existence is not
+/** Group detail (Redesign R2): header + the personal balance card, then
+ *  five tabs — هزینه‌ها (list + add-expense form) · بالانس‌ها (signed
+ *  balances + settle-up suggestions) · تسویه‌ها (form + history) ·
+ *  اعضا · دسته‌بندی‌ها — replacing the pre-R2 mega-scroll. The active
+ *  tab comes from ?tab=… (no param = هزینه‌ها). All sections keep their
+ *  existing forms, actions and permission gates; only the information
+ *  architecture changed. Non-members get a 404 (existence is not
  *  leaked, same contract as the API). */
-export default async function GroupPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function GroupPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const session = await sessionFromCookies();
   if (!session) redirect("/login");
   const { id } = await params;
+  const { tab } = await searchParams;
+  const initialTab: GroupTabKey = TAB_KEYS.includes(tab as GroupTabKey)
+    ? (tab as GroupTabKey)
+    : "expenses";
 
   let data;
   try {
@@ -70,6 +98,198 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   const { group, myMember, members, categories, expenses, balances, settlements, suggestions } =
     data;
   const adminPlus = myMember.role === "OWNER" || myMember.role === "ADMIN";
+  const today = tehranToday(systemClock);
+  const myBalance = balances.find((b) => b.member_id === myMember.id)?.balance ?? null;
+  const categoryName = (categoryId: string | null) =>
+    categoryId ? categories.find((c) => c.id === categoryId)?.name : undefined;
+
+  const expensesPanel = (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">{t("expenses.title")}</h2>
+        {expenses.length === 0 ? (
+          <p className="text-muted">{t("expenses.noExpenses")}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {expenses.map((e) => (
+              <li key={e.id}>
+                <Link
+                  href={`/app/groups/${group.id}/expenses/${e.id}`}
+                  className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2 shadow-card hover:bg-surface-raised"
+                >
+                  <span className="flex items-center gap-2">
+                    <span>{e.description}</span>
+                    {categoryName(e.category_id) ? (
+                      <Badge variant="accent">{categoryName(e.category_id)}</Badge>
+                    ) : null}
+                  </span>
+                  <span className="text-left">
+                    <span className="block font-semibold">
+                      {formatToman(BigInt(e.total_amount))} {t("money.toman")}
+                    </span>
+                    <span className="block text-sm text-muted" dir="ltr">
+                      {e.expense_date}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Card id="add-expense" className="scroll-mt-4 p-4">
+        <h3 className="mb-3 text-base font-semibold">{t("expenses.add")}</h3>
+        <ExpenseForm
+          groupId={group.id}
+          members={members}
+          categories={categories.filter((c) => !c.archived_at)}
+          myMemberId={myMember.id}
+          today={today}
+        />
+      </Card>
+    </div>
+  );
+
+  const balancesPanel = (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">{t("balances.title")}</h2>
+        <ul className="flex flex-col gap-2">
+          {balances.map((b) => {
+            const state = b.balance > 0 ? "creditor" : b.balance < 0 ? "debtor" : "settled";
+            const badgeVariant =
+              state === "creditor" ? "success" : state === "debtor" ? "danger" : "neutral";
+            const amountColor =
+              state === "creditor"
+                ? "text-success"
+                : state === "debtor"
+                  ? "text-danger"
+                  : "text-muted";
+            return (
+              <li
+                key={b.member_id}
+                className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2 shadow-card"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="font-medium">{b.display_name}</span>
+                  <Badge variant={badgeVariant}>{t(`balances.${state}`)}</Badge>
+                </span>
+                <span className={`font-semibold ${amountColor}`}>
+                  {state === "settled" ? (
+                    <>
+                      {formatToman(0n)} {t("money.toman")}
+                    </>
+                  ) : (
+                    <>
+                      <span dir="ltr">
+                        {state === "creditor" ? "+" : "−"}
+                        {formatToman(BigInt(Math.abs(b.balance)))}
+                      </span>{" "}
+                      {t("money.toman")}
+                    </>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <SettlementSuggestions
+        members={members.map((m) => ({ id: m.id, display_name: m.display_name }))}
+        suggestions={suggestions}
+      />
+    </div>
+  );
+
+  const settlementsPanel = (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">{t("settlements.title")}</h2>
+      <SettlementPanel
+        groupId={group.id}
+        members={members.map((m) => ({
+          id: m.id,
+          display_name: m.display_name,
+          status: m.status,
+        }))}
+        balances={balances.map((b) => ({ member_id: b.member_id, balance: b.balance }))}
+        settlements={settlements}
+        myMemberId={myMember.id}
+        myRole={myMember.role}
+        today={today}
+      />
+    </section>
+  );
+
+  const membersPanel = (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">{t("members.title")}</h2>
+      <ul className="flex flex-col gap-3">
+        {members.map((m) => (
+          <li
+            key={m.id}
+            className="rounded-card border border-border bg-surface px-4 py-3 shadow-card"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{m.display_name}</span>
+              <Badge>{roleLabel(m.role)}</Badge>
+              <Badge>{statusLabel(m.status)}</Badge>
+              <Badge>
+                {m.member_type === "GUEST" ? t("members.guest") : t("members.registered")}
+              </Badge>
+            </div>
+            <div className="mt-2 flex flex-col gap-2">
+              <MemberActions
+                groupId={group.id}
+                memberId={m.id}
+                memberRole={m.role}
+                memberStatus={m.status}
+                myRole={myMember.role}
+                isSelf={m.id === myMember.id}
+              />
+              {adminPlus && m.member_type === "GUEST" && m.status !== "INACTIVE" ? (
+                <InviteMemberForm groupId={group.id} memberId={m.id} />
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {adminPlus ? (
+        <Card className="p-4">
+          <AddGuestForm groupId={group.id} />
+        </Card>
+      ) : null}
+    </section>
+  );
+
+  const categoriesPanel = (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">{t("categories.title")}</h2>
+      <ul className="flex flex-col gap-2">
+        {categories.map((c) => (
+          <li
+            key={c.id}
+            className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
+          >
+            <span className="flex items-center gap-2">
+              {c.name}
+              {c.is_system ? <Badge>{t("categories.system")}</Badge> : null}
+              {c.archived_at ? <Badge>{t("categories.archived")}</Badge> : null}
+            </span>
+            {adminPlus && !c.archived_at ? (
+              <ArchiveCategoryButton groupId={group.id} categoryId={c.id} />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {adminPlus ? (
+        <Card className="p-4">
+          <AddCategoryForm groupId={group.id} />
+        </Card>
+      ) : null}
+    </section>
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
@@ -89,140 +309,18 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         </Link>
       </p>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{t("expenses.title")}</h2>
-          <Link href={`/app/groups/${group.id}/expenses/new`} className={buttonClassName()}>
-            {t("expenses.add")}
-          </Link>
-        </div>
-        {expenses.length === 0 ? (
-          <p className="text-muted">{t("expenses.noExpenses")}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {expenses.map((e) => (
-              <li key={e.id}>
-                <Link
-                  href={`/app/groups/${group.id}/expenses/${e.id}`}
-                  className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card hover:bg-surface-raised"
-                >
-                  <span>{e.description}</span>
-                  <span className="text-muted">
-                    {formatToman(BigInt(e.total_amount))} {t("money.toman")} ·{" "}
-                    <span dir="ltr">{e.expense_date}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <PersonalBalanceCard balance={myBalance} />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">{t("balances.title")}</h2>
-        <ul className="flex flex-col gap-2">
-          {balances.map((b) => {
-            const state = b.balance > 0 ? "creditor" : b.balance < 0 ? "debtor" : "settled";
-            return (
-              <li
-                key={b.member_id}
-                className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
-              >
-                <span className="flex items-center gap-2">
-                  <span className="font-medium">{b.display_name}</span>
-                  <Badge>{t(`balances.${state}`)}</Badge>
-                </span>
-                <span className="text-muted">
-                  {formatToman(BigInt(Math.abs(b.balance)))} {t("money.toman")}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">{t("settlements.title")}</h2>
-        <SettlementPanel
-          groupId={group.id}
-          members={members.map((m) => ({
-            id: m.id,
-            display_name: m.display_name,
-            status: m.status,
-          }))}
-          balances={balances.map((b) => ({ member_id: b.member_id, balance: b.balance }))}
-          settlements={settlements}
-          suggestions={suggestions}
-          myMemberId={myMember.id}
-          myRole={myMember.role}
-          today={tehranToday(systemClock)}
-        />
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">{t("members.title")}</h2>
-        <ul className="flex flex-col gap-3">
-          {members.map((m) => (
-            <li
-              key={m.id}
-              className="rounded-card border border-border bg-surface px-4 py-3 shadow-card"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{m.display_name}</span>
-                <Badge>{roleLabel(m.role)}</Badge>
-                <Badge>{statusLabel(m.status)}</Badge>
-                <Badge>
-                  {m.member_type === "GUEST" ? t("members.guest") : t("members.registered")}
-                </Badge>
-              </div>
-              <div className="mt-2 flex flex-col gap-2">
-                <MemberActions
-                  groupId={group.id}
-                  memberId={m.id}
-                  memberRole={m.role}
-                  memberStatus={m.status}
-                  myRole={myMember.role}
-                  isSelf={m.id === myMember.id}
-                />
-                {adminPlus && m.member_type === "GUEST" && m.status !== "INACTIVE" ? (
-                  <InviteMemberForm groupId={group.id} memberId={m.id} />
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {adminPlus ? (
-          <Card className="p-4">
-            <AddGuestForm groupId={group.id} />
-          </Card>
-        ) : null}
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">{t("categories.title")}</h2>
-        <ul className="flex flex-col gap-2">
-          {categories.map((c) => (
-            <li
-              key={c.id}
-              className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
-            >
-              <span className="flex items-center gap-2">
-                {c.name}
-                {c.is_system ? <Badge>{t("categories.system")}</Badge> : null}
-                {c.archived_at ? <Badge>{t("categories.archived")}</Badge> : null}
-              </span>
-              {adminPlus && !c.archived_at ? (
-                <ArchiveCategoryButton groupId={group.id} categoryId={c.id} />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-        {adminPlus ? (
-          <Card className="p-4">
-            <AddCategoryForm groupId={group.id} />
-          </Card>
-        ) : null}
-      </section>
+      <GroupTabs
+        initialTab={initialTab}
+        panels={{
+          expenses: expensesPanel,
+          balances: balancesPanel,
+          settlements: settlementsPanel,
+          members: membersPanel,
+          categories: categoriesPanel,
+        }}
+      />
     </main>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { useGroupTabs, type SettlementPrefill } from "@/components/groups/group-tabs-context";
 import { Badge, Button, Field, Input, Select } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, normalizeDigits } from "@/lib/digits";
@@ -14,19 +15,12 @@ export interface PanelMember {
   status: string;
 }
 
-export interface PanelSuggestion {
-  from_member_id: string;
-  to_member_id: string;
-  amount: number;
-}
-
 interface Props {
   groupId: string;
   members: PanelMember[];
   /** member_id → balance (Toman; negative = debtor). */
   balances: { member_id: string; balance: number }[];
   settlements: PublicSettlement[];
-  suggestions: PanelSuggestion[];
   myMemberId: string;
   myRole: string;
   /** Today (YYYY-MM-DD, Asia/Tehran) — the default settlement date. */
@@ -45,23 +39,26 @@ function parseAmount(raw: string): bigint | null {
 }
 
 /**
- * Settlements section of the group page (T5.4/T6.3): Simplify-Debts
- * suggestions (display-only, BAL-4) with a «record as settlement» prefill,
- * the record-settlement form (with the BAL-3 over-debt warning), and the
- * settlements history with void actions. Settlements are immutable — the
- * only mutation offered here is void-with-reason (creator or Admin+).
+ * Settlements tab of the group page (T5.4/T6.3; Redesign R2): the
+ * record-settlement form (with the BAL-3 over-debt warning) and the
+ * settlements history with void actions. The Simplify-Debts suggestions
+ * live in the «بالانس‌ها» tab (SettlementSuggestions); their
+ * «ثبت به‌عنوان تسویه» action arrives here as a one-shot prefill through
+ * the group-tabs context and is applied on mount. Settlements are
+ * immutable — the only mutation offered here is void-with-reason
+ * (creator or Admin+).
  */
 export default function SettlementPanel({
   groupId,
   members,
   balances,
   settlements,
-  suggestions,
   myMemberId,
   myRole,
   today,
 }: Props) {
   const router = useRouter();
+  const tabs = useGroupTabs();
   const formRef = useRef<HTMLFormElement>(null);
   const nameOf = (memberId: string) =>
     members.find((m) => m.id === memberId)?.display_name ?? memberId;
@@ -85,13 +82,23 @@ export default function SettlementPanel({
   const payerDebt = payerId ? Math.max(0, -balanceOf(payerId)) : 0;
   const overDebt = parsedAmount !== null && payerId !== "" && parsedAmount > BigInt(payerDebt);
 
-  function prefill(s: PanelSuggestion) {
-    setPayerId(s.from_member_id);
-    setReceiverId(s.to_member_id);
-    setAmount(String(s.amount));
+  // Redesign R2: a «ثبت به‌عنوان تسویه» click in the «بالانس‌ها» tab
+  // arrives as a context prefill (fresh object per request). Apply it via
+  // the render-adjustment pattern — each prefill identity is applied once.
+  const prefill = tabs?.settlementPrefill ?? null;
+  const [appliedPrefill, setAppliedPrefill] = useState<SettlementPrefill | null>(null);
+  if (prefill && prefill !== appliedPrefill) {
+    setAppliedPrefill(prefill);
+    setPayerId(prefill.from_member_id);
+    setReceiverId(prefill.to_member_id);
+    setAmount(String(prefill.amount));
     setError(null);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
+  useEffect(() => {
+    if (appliedPrefill) {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [appliedPrefill]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -126,31 +133,6 @@ export default function SettlementPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold">{t("settlements.suggestionsTitle")}</h3>
-        <p className="text-sm text-muted">{t("settlements.suggestionsHint")}</p>
-        {suggestions.length === 0 ? (
-          <p className="text-muted">{t("settlements.noSuggestions")}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {suggestions.map((s) => (
-              <li
-                key={`${s.from_member_id}-${s.to_member_id}-${s.amount}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2 shadow-card"
-              >
-                <span>
-                  {nameOf(s.from_member_id)} {t("settlements.to")} {nameOf(s.to_member_id)}:{" "}
-                  {formatToman(BigInt(s.amount))} {t("money.toman")}
-                </span>
-                <Button type="button" variant="outline" size="sm" onClick={() => prefill(s)}>
-                  {t("settlements.recordAsSettlement")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <form
         ref={formRef}
         onSubmit={onSubmit}

@@ -98,6 +98,9 @@ test("scenario 2: create group, add guests, invite + claim by user B", async () 
   groupId = groupUrl.split("/").pop() as string;
   await expect(pageA.getByRole("heading", { name: "گروه سفر آزمایشی" })).toBeVisible();
 
+  // Redesign R2: members live in the «اعضا» tab of the group page.
+  await pageA.getByRole("tab", { name: "اعضا" }).click();
+
   // Two guests: «مهمان یک» will be claimed by user B, «مهمان دو» stays guest.
   for (const name of [B_MEMBER, GUEST]) {
     await pageA.getByLabel("نام نمایشی").fill(name);
@@ -119,6 +122,7 @@ test("scenario 2: create group, add guests, invite + claim by user B", async () 
   await expect(pageB.getByText("دعوت قبول شد؛ حالا عضو گروه هستید.")).toBeVisible();
 
   await pageB.goto(groupUrl);
+  await pageB.getByRole("tab", { name: "اعضا" }).click();
   await expect(pageB.getByText(A, { exact: true }).first()).toBeVisible();
   await expect(pageB.getByText(B_MEMBER, { exact: true }).first()).toBeVisible();
   // The claimed row is now a registered membership, not a guest.
@@ -128,8 +132,10 @@ test("scenario 2: create group, add guests, invite + claim by user B", async () 
 
 test("scenario 3: simple expense with two payers, balances update", async () => {
   await pageA.goto(groupUrl);
+  // Redesign R2: the add-expense form is embedded in the «هزینه‌ها» tab —
+  // the sticky «ثبت هزینه» action scrolls to it (no separate /new page).
   await pageA.getByRole("link", { name: "ثبت هزینه" }).click();
-  await expect(pageA).toHaveURL(new RegExp(`/app/groups/${groupId}/expenses/new`));
+  await expect(pageA.getByLabel("توضیح")).toBeVisible();
 
   await pageA.getByLabel("توضیح").fill("ناهار گروهی");
   await pageA.getByLabel("مبلغ کل (تومان)").fill("90000");
@@ -149,6 +155,8 @@ test("scenario 3: simple expense with two payers, balances update", async () => 
 
   // A paid 50,000 (share 30,000) → +20,000 creditor; guest paid 40,000 →
   // +10,000 creditor; B's member paid 0 → −30,000 debtor.
+  // Redesign R2: balances live in the «بالانس‌ها» tab.
+  await pageA.getByRole("tab", { name: "بالانس‌ها" }).click();
   const balanceRow = (name: string, state: string) =>
     pageA.locator("li").filter({ hasText: name }).filter({ hasText: state });
   await expect(balanceRow(A, "طلبکار").getByText("۲۰٬۰۰۰ تومان")).toBeVisible();
@@ -248,6 +256,8 @@ test("scenarios 6+7: settlement from a simplify suggestion, over-debt warning, v
   await expect(pageA).toHaveURL(/\/app\/groups\/[0-9a-f-]+$/);
   const settleUrl = pageA.url();
 
+  // Redesign R2: members live in the «اعضا» tab of the group page.
+  await pageA.getByRole("tab", { name: "اعضا" }).click();
   await pageA.getByLabel("نام نمایشی").fill("مهمان تسویه");
   await pageA.getByRole("button", { name: "افزودن مهمان" }).click();
   await expect(pageA.getByText("مهمان تسویه", { exact: true }).first()).toBeVisible();
@@ -259,17 +269,22 @@ test("scenarios 6+7: settlement from a simplify suggestion, over-debt warning, v
   await expect(pageA).toHaveURL(new RegExp(settleUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"));
 
   // Scenario 7: the suggestion offers exactly guest → A, 30,000.
+  // Redesign R2: suggestions live in the «بالانس‌ها» tab, next to balances.
+  await pageA.getByRole("tab", { name: "بالانس‌ها" }).click();
   await expect(pageA.getByText(/مهمان تسویه به کاربر الف/)).toBeVisible();
   await expect(pageA.getByText("۳۰٬۰۰۰ تومان").first()).toBeVisible();
 
   // Scenario 6 (warning half): settling more than the debt warns (BAL-3).
+  await pageA.getByRole("tab", { name: "تسویه‌ها" }).click();
   const form = pageA.locator("form").filter({ hasText: "ثبت تسویه" }).last();
   await form.getByLabel("پرداخت‌کننده").selectOption({ label: "مهمان تسویه" });
   await form.getByLabel("دریافت‌کننده").selectOption({ label: A });
   await form.getByLabel("مبلغ (تومان)").fill("99999");
   await expect(pageA.getByText("این مبلغ از بدهی فعلی پرداخت‌کننده بیشتر است.")).toBeVisible();
 
-  // Record the suggested settlement instead (prefill sets exact values).
+  // Record the suggested settlement instead: the suggestion's action in
+  // the «بالانس‌ها» tab switches to «تسویه‌ها» and prefills exact values.
+  await pageA.getByRole("tab", { name: "بالانس‌ها" }).click();
   await pageA.getByRole("button", { name: "ثبت به‌عنوان تسویه" }).click();
   await expect(pageA.getByText("این مبلغ از بدهی فعلی پرداخت‌کننده بیشتر است.")).toHaveCount(0);
   await form.getByRole("button", { name: "ثبت تسویه" }).click();
@@ -282,6 +297,7 @@ test("scenarios 6+7: settlement from a simplify suggestion, over-debt warning, v
   await pageA.getByLabel("دلیل لغو").fill("ثبت اشتباه");
   await pageA.getByRole("button", { name: "تأیید لغو" }).click();
   await expect(pageA.getByText("لغوشده").first()).toBeVisible();
+  await pageA.getByRole("tab", { name: "بالانس‌ها" }).click();
   await expect(
     pageA.locator("li").filter({ hasText: "مهمان تسویه" }).filter({ hasText: "بدهکار" }).first(),
   ).toBeVisible();

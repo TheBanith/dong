@@ -44,7 +44,12 @@
     "creditor": "طلبکار",
     "debtor": "بدهکار",
     "settled": "تسویه",
-    "total": "جمع بالانس‌ها"
+    "total": "جمع بالانس‌ها",
+    "yourBalance": "بالانس شما",
+    "you": "شما",
+    "youCreditor": "طلبکارید",
+    "youDebtor": "بدهکارید",
+    "youSettled": "تسویه‌اید ✓"
   },
   "common": {
     "back": "بازگشت",
