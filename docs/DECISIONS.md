@@ -155,6 +155,8 @@ UI redesign direction A «دنگِ صیقلی» chosen by Hadi on 2026-11-17, wi
 
 Visual identity «کاشی» (Tilework) chosen by Hadi on 2026-11-17, from the three identity concepts previewed in the `dong-theme-concepts` artifact (شبِ فیروزه / کاشی / سادگی). The khatam tilework pattern — true eight-pointed-star lattice geometry with brass inlay rules over a deep lapis ground, two-tier diamond frieze, and the Shamsa medallion — was refined through two further passes at Hadi's request and approved by him as-is ("That's the masterpiece"). Applied across the app in Redesign R5: header frieze band, ghosted lattice under content, balance-card corner star, Shamsa empty states + landing hero, crafted double-border primary buttons, brass tokens, and a khatam-star PWA icon. Brass is a decorative accent only, never body text; the R1 WCAG AA contrast verification must stay green.
 
+**Rollback note (2026-11-17):** After seeing R5 live, Hadi said "Don't like it" and asked for a rollback. R5 was reverted and the app returned to the pre-R5 design (the fixes release). This decision is kept as history; the «کاشی» identity is not in effect.
+
 ## GATE-2026-11-17 — عبور از دروازهٔ مالی (Financial Gate)
 
 **وضعیت:** تأییدشده توسط Hadi — ۲۰۲۶-۱۱-۱۷

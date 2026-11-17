@@ -21,10 +21,8 @@ import {
   Card,
   CategoryIcon,
   EmptyState,
-  GhostField,
+  IconReceipt,
   IconUsers,
-  Shamsa,
-  TileBand,
 } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, toFaDigits } from "@/lib/digits";
@@ -127,7 +125,7 @@ export default async function GroupPage({
         <h2 className="text-lg font-semibold">{t("expenses.title")}</h2>
         {expenses.length === 0 ? (
           <EmptyState
-            motif={<Shamsa className="size-20" />}
+            icon={<IconReceipt className="size-6" />}
             title={t("expenses.noExpenses")}
             hint={t("expenses.noExpensesHint")}
             action={<AddExpenseCta />}
@@ -343,53 +341,47 @@ export default async function GroupPage({
   );
 
   return (
-    <>
-      {/* کاشی identity (R5): the tile frieze band crowns the group
-          page; the lattice ghosts at 5% behind the content. */}
-      <TileBand />
-      <main className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
-        <GhostField />
-        <p>
-          <Link href="/app" className="text-accent underline">
-            → {t("groups.title")}
-          </Link>
-        </p>
-        <h1 className="text-2xl font-bold">{group.name}</h1>
-        <p className="text-muted">
-          {t("groups.currency")}: {t("groups.toman")} · {t("groups.yourRole")}:{" "}
-          {roleLabel(myMember.role)}
-        </p>
-        <p>
-          <Link href={`/app/groups/${group.id}/reports`} className="text-accent underline">
-            {t("reports.title")}
-          </Link>
-        </p>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
+      <p>
+        <Link href="/app" className="text-accent underline">
+          → {t("groups.title")}
+        </Link>
+      </p>
+      <h1 className="text-2xl font-bold">{group.name}</h1>
+      <p className="text-muted">
+        {t("groups.currency")}: {t("groups.toman")} · {t("groups.yourRole")}:{" "}
+        {roleLabel(myMember.role)}
+      </p>
+      <p>
+        <Link href={`/app/groups/${group.id}/reports`} className="text-accent underline">
+          {t("reports.title")}
+        </Link>
+      </p>
 
-        <PersonalBalanceCard balance={myBalance} />
+      <PersonalBalanceCard balance={myBalance} />
 
-        {/* Fixes 2026-11-17: the one prominent «ثبت هزینه» action lives
-            mid-page — under the balance card, above the tabs, visible on
-            every tab — and opens the expense form as a modal (the sticky
-            bottom bar and the in-tab embedded form are gone). */}
-        <AddExpenseDialog
-          groupId={group.id}
-          members={members}
-          categories={categories.filter((c) => !c.archived_at)}
-          myMemberId={myMember.id}
-          today={today}
-        />
+      {/* Fixes 2026-11-17: the one prominent «ثبت هزینه» action lives
+          mid-page — under the balance card, above the tabs, visible on
+          every tab — and opens the expense form as a modal (the sticky
+          bottom bar and the in-tab embedded form are gone). */}
+      <AddExpenseDialog
+        groupId={group.id}
+        members={members}
+        categories={categories.filter((c) => !c.archived_at)}
+        myMemberId={myMember.id}
+        today={today}
+      />
 
-        <GroupTabs
-          initialTab={initialTab}
-          panels={{
-            expenses: expensesPanel,
-            balances: balancesPanel,
-            settlements: settlementsPanel,
-            members: membersPanel,
-            categories: categoriesPanel,
-          }}
-        />
-      </main>
-    </>
+      <GroupTabs
+        initialTab={initialTab}
+        panels={{
+          expenses: expensesPanel,
+          balances: balancesPanel,
+          settlements: settlementsPanel,
+          members: membersPanel,
+          categories: categoriesPanel,
+        }}
+      />
+    </main>
   );
 }

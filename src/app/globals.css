@@ -72,14 +72,6 @@
   --danger-border: #fca5a5;
   --warning: #b45309;
   --warning-soft: #fffbeb;
-  /* Tilework identity (Redesign R5, DEC-2026-11-17-C): brass inlay +
-     tile ground. Brass is decorative only (inlay rules, frieze lines,
-     dividers, icon strokes) — never body text. Light theme gets the
-     adapted lighter-ground treatment: a pale glaze ground with the
-     darker antique-brass line. */
-  --brass: #9a7c3e;
-  --brass-bright: #b08d46;
-  --tile-ground: #e7efe9;
   /* Modal backdrop (Fixes 2026-11-17): a dimmed foreground wash. */
   --overlay: rgb(23 32 29 / 0.55);
   /* Avatar palette (Redesign R4): six soft bg/ink pairs for member
@@ -125,11 +117,6 @@
     --danger-border: #7f2d35;
     --warning: #fbbf24;
     --warning-soft: #2e230a;
-    /* Tilework identity (R5): bright brass lines on the deep lapis
-       ground (#0f2c42, the artifact's tile field). */
-    --brass: #c9a86a;
-    --brass-bright: #dcbc7f;
-    --tile-ground: #0f2c42;
     --overlay: rgb(0 0 0 / 0.65);
     /* Avatar palette, dark theme (see the light-theme note above). */
     --avatar-1: #042f2e;
@@ -170,9 +157,6 @@
   --color-danger-border: var(--danger-border);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
-  --color-brass: var(--brass);
-  --color-brass-bright: var(--brass-bright);
-  --color-tile-ground: var(--tile-ground);
   --color-overlay: var(--overlay);
   --color-avatar-1: var(--avatar-1);
   --color-avatar-1-ink: var(--avatar-1-ink);
@@ -206,24 +190,4 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-/*
- * Crafted inlay for primary buttons (Redesign R5, «کاشی» identity):
- * a brass hairline at the edge, a gap of the button's own ground, and a
- * faint inner hairline — the double-border detail of inlaid tilework,
- * built from stacked inset shadows (each spread paints a frame inside
- * the previous one). --btn-inlay-bg tracks the primary ground so the
- * gap ring stays invisible at rest and on hover.
- */
-.btn-inlay {
-  --btn-inlay-bg: var(--accent-strong);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--brass) 75%, transparent),
-    inset 0 0 0 2px var(--btn-inlay-bg),
-    inset 0 0 0 3px color-mix(in srgb, var(--on-accent) 40%, transparent);
-}
-
-.btn-inlay:hover {
-  --btn-inlay-bg: var(--accent-strong-hover);
 }

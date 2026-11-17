@@ -14,7 +14,6 @@ export { default as Field } from "./Field";
 export { default as Input, Select, type InputProps, type SelectProps } from "./Input";
 export { default as MoneyInput, type MoneyInputProps } from "./MoneyInput";
 export { default as Skeleton } from "./Skeleton";
-export { GhostField, KhatamStar, Shamsa, TileBand, TileDefs } from "./tile";
 export {
   CategoryIcon,
   IconBed,

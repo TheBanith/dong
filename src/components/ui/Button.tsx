@@ -17,9 +17,7 @@ const base =
   "inline-flex items-center justify-center gap-2 rounded-control font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 const variants: Record<ButtonVariant, string> = {
-  /* Primary carries the کاشی crafted inlay (R5): brass edge hairline +
-     inner hairline via the .btn-inlay box-shadow in globals.css. */
-  primary: "btn-inlay bg-accent-strong text-on-accent hover:bg-accent-strong-hover",
+  primary: "bg-accent-strong text-on-accent hover:bg-accent-strong-hover",
   outline: "border border-border bg-surface text-foreground hover:bg-surface-raised",
   outlineAccent: "border border-accent bg-transparent text-accent hover:bg-accent-soft",
   dangerOutline: "border border-danger-border bg-transparent text-danger hover:bg-danger-soft",
