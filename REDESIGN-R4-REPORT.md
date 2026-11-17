@@ -167,3 +167,16 @@ now «ثبت اولین هزینه» (`expenses.addFirst`), which is also better
   reports visualization, the digit sweep, back-arrow mirroring, and the
   Jalali consolidation are all delivered above. This closes the Direction A
   redesign (R1–R4).
+
+## Deployment addendum (2026-11-17)
+
+Commit `7a22398` deployed to production the same day: repo rsynced to
+`/opt/dong` (`.env`, `node_modules`, `backups` excluded — the server
+`.env` was never touched) and `scripts/deploy.sh` run on the VPS; it
+ended with `== deploy OK ==` (no new migrations in this release,
+UI-only; app + worker containers recreated; server-side smoke tests
+passed: HTTP → 308 redirect, HTTPS `/api/health` ok).
+Verified independently from outside: `https://dong.cestmoi.ir` returns
+200, `/api/health` → `{"status":"ok","db":"up"}`, and the new PWA icon
+`https://dong.cestmoi.ir/icons/icon-512.png` returns 200
+(`image/png`, 105,544 bytes — the exact deployed file).
