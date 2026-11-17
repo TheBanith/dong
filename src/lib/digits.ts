@@ -47,3 +47,17 @@ export function formatToman(amount: bigint | number): string {
   const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, "٬");
   return toFaDigits((negative ? "-" : "") + grouped);
 }
+
+/**
+ * Formats a money input's raw value for display WHILE TYPING (Redesign
+ * R3): a pure digit string (after normalisation) becomes grouped Persian
+ * digits, so 574040 reads as ۵۷۴٬۰۴۰ in the field itself. Anything else —
+ * a typo in progress, a stray character — is shown verbatim so the user
+ * sees exactly what they typed and can fix it; validation lives elsewhere.
+ */
+export function formatMoneyInputValue(raw: string): string {
+  const normalized = normalizeDigits(raw);
+  if (normalized === "") return "";
+  if (!/^\d+$/.test(normalized)) return raw;
+  return formatToman(BigInt(normalized));
+}

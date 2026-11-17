@@ -1,20 +1,37 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Button, Field, Input, Select } from "@/components/ui";
+import JalaliDatePicker from "@/components/dates/JalaliDatePicker";
+import { Button, Field, Input, MoneyInput, Select } from "@/components/ui";
 import { t } from "@/i18n";
-import { formatToman, normalizeDigits } from "@/lib/digits";
-import { tryParseToman } from "@/modules/expenses/validation";
+import { formatToman, normalizeDigits, toFaDigits } from "@/lib/digits";
+import { fieldErrorMessage, focusFirstFieldError } from "@/lib/field-errors";
+import { addDays, tryParseToman } from "@/modules/expenses/validation";
 
 /**
- * Simple-expense form (T3.9): description, Toman total (Persian digits are
- * accepted and the formatted amount is previewed), Gregorian date input
- * (Jalali conversion is Phase 9 polish), category, multi-payer rows and
- * the four simple split methods with participant checkboxes. Used for both
- * create and edit (edit sends expected_version for optimistic locking).
- * The amount cap is never displayed (EXP-8).
+ * Expense form (T3.9; Redesign R3): description, Toman total, a Jalali
+ * date picker (the value stays Gregorian ISO — conversion lives in the
+ * picker), category, multi-payer rows and the split methods with
+ * participant rows; ITEMIZED mode adds items + adjustments. Used for
+ * both create and edit (edit sends expected_version for optimistic
+ * locking). The amount cap is never displayed (EXP-8).
+ *
+ * R3 behaviour:
+ * - Money fields are MoneyInputs: grouped Persian digits while typing,
+ *   raw digit strings in state and payloads.
+ * - The split preview is LIVE: a debounced call to the preview endpoint
+ *   (the only place splits are computed — finance stays server-side)
+ *   feeds a sticky summary card that also shows arithmetic sum checks
+ *   over the user's own inputs (payers vs total, percents vs 100,
+ *   exact shares vs total). While the form is incomplete the card says
+ *   so; while a refresh is in flight the last numbers are dimmed as
+ *   stale rather than presented as current.
+ * - Errors land on their fields: client-side validation and the API's
+ *   `fields` map both feed per-field messages (Field error lines +
+ *   invalid controls), and the first errored field is scrolled into
+ *   view and focused. Non-field errors keep the top-level line.
  */
 
 export interface ExpenseFormMember {
@@ -74,6 +91,10 @@ interface AdjustmentRow {
   value: string;
   splitType: "PROPORTIONAL" | "EQUAL";
 }
+
+type PreviewStatus = "incomplete" | "loading" | "ok" | "stale" | "error";
+
+const EMPTY_FIELD_ERRORS: Record<string, string> = {};
 
 function methodLabel(method: Method): string {
   if (method === "EQUAL") return t("expenses.methodEqual");
@@ -137,12 +158,17 @@ export default function ExpenseForm({
       ? initial.payers.map((p) => ({ memberId: p.member_id, amount: String(p.amount) }))
       : [{ memberId: myMemberId, amount: "" }],
   );
-  const [preview, setPreview] = useState<{ member_id: string; share_amount: number }[] | null>(
-    null,
+  const [previewData, setPreviewData] = useState<{
+    splits: { member_id: string; share_amount: number }[];
+    total: number;
+    /** Form fingerprint the preview was computed for (see formKey). */
+    key: string;
+  } | null>(
+    initial?.split_method === "ITEMIZED"
+      ? { splits: initial.splits, total: initial.total_amount, key: "" }
+      : null,
   );
-  const [previewTotal, setPreviewTotal] = useState<number | null>(
-    initial?.split_method === "ITEMIZED" ? initial.total_amount : null,
-  );
+  const [previewError, setPreviewError] = useState<{ message: string; key: string } | null>(null);
   const [itemRows, setItemRows] = useState<ItemRow[]>(
     initial?.split_method === "ITEMIZED" && initial.items
       ? initial.items.map((item) => ({
@@ -176,8 +202,42 @@ export default function ExpenseForm({
     return rows;
   });
   const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    key: string;
+    errors: Record<string, string>;
+  }>({ key: "", errors: {} });
   const [busy, setBusy] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const formRef = useRef<HTMLFormElement>(null);
+  const previewSeq = useRef(0);
+
+  /**
+   * Fingerprint of everything that shapes the submitted body. Field
+   * errors and preview results are tagged with the fingerprint they were
+   * produced for and stop applying the moment the user edits — derived
+   * state, so no effect has to "clear" anything.
+   */
+  const formKey = JSON.stringify([
+    description,
+    total,
+    date,
+    categoryId,
+    note,
+    method,
+    selected,
+    weights,
+    percents,
+    exacts,
+    payerRows,
+    itemRows,
+    adjRows,
+  ]);
+  const fieldErrors = errorState.key === formKey ? errorState.errors : EMPTY_FIELD_ERRORS;
+  function setFieldErrors(errors: Record<string, string>) {
+    setErrorState({ key: formKey, errors });
+  }
+  const previewTotal = previewData?.total ?? null;
+  const preview = previewData?.splits ?? null;
 
   const parsedTotal = total ? tryParseToman(total) : null;
 
@@ -279,40 +339,255 @@ export default function ExpenseForm({
     );
     if (!res.ok) throw new Error(await errorFrom(res));
     const data = await res.json();
-    setPreview(data.splits);
-    setPreviewTotal(data.total_amount);
+    setPreviewData({ splits: data.splits, total: data.total_amount, key: formKey });
+    setPreviewError(null);
     return data.total_amount as number;
   }
 
-  async function onPreview(e: React.MouseEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      if (method === "ITEMIZED") {
-        await fetchPreviewTotal();
-      } else {
-        const res = await send(
-          `/api/v1/groups/${groupId}/expenses/preview`,
-          "POST",
-          buildBody(),
-          false,
-        );
-        if (!res.ok) throw new Error(await errorFrom(res));
-        const data = await res.json();
-        setPreview(data.splits);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("common.error"));
-    } finally {
-      setBusy(false);
+  /**
+   * The body for the LIVE preview, or null when the form state is locally
+   * incomplete/invalid (empty description, unparseable amounts, missing
+   * per-method inputs…) — in that case no request is fired and the
+   * summary card shows its incomplete state instead of stale numbers.
+   * Shape checks only: every split/total figure still comes from the
+   * server's preview endpoint.
+   */
+  function previewBody(): unknown | null {
+    if (description.trim() === "") return null;
+    if (payerRows.some((r) => r.amount.trim() !== "" && tryParseToman(r.amount) === null)) {
+      return null;
     }
+    if (method === "ITEMIZED") {
+      for (const item of itemRows) {
+        if (item.name.trim() === "") return null;
+        if (tryParseToman(item.lineTotal) === null) return null;
+        const q = item.quantity.trim() === "" ? 1 : Number(normalizeDigits(item.quantity));
+        if (!Number.isInteger(q) || q < 1) return null;
+        const assigned = Object.values(item.weights);
+        if (assigned.length === 0) return null;
+        if (assigned.some((w) => tryParseToman(w) === null)) return null;
+      }
+      for (const type of ADJUSTMENT_TYPES) {
+        const row = adjRows[type];
+        if (!row.enabled) continue;
+        if (row.mode === "FIXED" && tryParseToman(row.value) === null) return null;
+        if (
+          row.mode === "PERCENT" &&
+          row.value.trim() !== "" &&
+          !Number.isFinite(Number(normalizeDigits(row.value)))
+        ) {
+          return null;
+        }
+      }
+      return buildItemizedBody(undefined, true);
+    }
+    if (tryParseToman(total) === null) return null;
+    if (selected.length === 0) return null;
+    if (method === "SHARES" && selected.some((m) => tryParseToman(weights[m] ?? "") === null)) {
+      return null;
+    }
+    if (
+      method === "PERCENT" &&
+      selected.some((m) => {
+        const p = percents[m] ?? "";
+        return p.trim() === "" || !Number.isFinite(Number(normalizeDigits(p)));
+      })
+    ) {
+      return null;
+    }
+    if (method === "EXACT" && selected.some((m) => tryParseToman(exacts[m] ?? "") === null)) {
+      return null;
+    }
+    return buildBody();
+  }
+
+  // Live preview: debounce ~400ms after the last edit (formKey changes
+  // with every edit). Results are tagged with the fingerprint they were
+  // computed for; a sequence guard keeps a slow earlier response from
+  // overwriting a newer one. All setState happens in the async callback.
+  useEffect(() => {
+    const body = previewBody();
+    if (body === null) return;
+    const key = formKey;
+    const seq = ++previewSeq.current;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await send(`/api/v1/groups/${groupId}/expenses/preview`, "POST", body, false);
+          if (!res.ok) throw new Error(await errorFrom(res));
+          const data = await res.json();
+          if (seq !== previewSeq.current) return;
+          setPreviewData({ splits: data.splits, total: data.total_amount, key });
+          setPreviewError(null);
+        } catch (err) {
+          if (seq !== previewSeq.current) return;
+          setPreviewError({
+            message: err instanceof Error ? err.message : t("common.error"),
+            key,
+          });
+        }
+      })();
+    }, 400);
+    return () => clearTimeout(timer);
+    // formKey is the trigger; the helpers read the same state at call time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formKey]);
+
+  // After a failed submit, land the user on the first field to fix.
+  useEffect(() => {
+    focusFirstFieldError(formRef.current, Object.keys(fieldErrors));
+  }, [fieldErrors]);
+
+  /** Client-side required/format validation — the same shapes the API
+   *  enforces, reported on their fields instead of one bottom line. */
+  function validateClient(): Record<string, string> {
+    const errs: Record<string, string> = {};
+    const required = fieldErrorMessage("required");
+    if (description.trim() === "") {
+      errs.description = fieldErrorMessage("description_required");
+    }
+    const seenPayers = new Set<string>();
+    payerRows.forEach((row, i) => {
+      if (seenPayers.has(row.memberId)) {
+        errs.payers = fieldErrorMessage("duplicate_payer");
+      }
+      seenPayers.add(row.memberId);
+      if (row.amount.trim() !== "" && tryParseToman(row.amount) === null) {
+        errs[`payer:${i}:amount`] = fieldErrorMessage("amount_invalid");
+      }
+    });
+    if (method !== "ITEMIZED") {
+      if (total.trim() === "") {
+        errs.total_amount = fieldErrorMessage("total_required");
+      } else if (tryParseToman(total) === null) {
+        errs.total_amount = fieldErrorMessage("amount_invalid");
+      }
+      if (selected.length === 0) {
+        errs.participants = fieldErrorMessage("participants_required");
+      }
+      for (const memberId of selected) {
+        if (method === "SHARES") {
+          const w = weights[memberId] ?? "";
+          if (w.trim() === "") errs[`participant:${memberId}:weight`] = required;
+          else if (tryParseToman(w) === null) {
+            errs[`participant:${memberId}:weight`] = fieldErrorMessage("amount_invalid");
+          }
+        } else if (method === "PERCENT") {
+          const p = percents[memberId] ?? "";
+          if (p.trim() === "") errs[`participant:${memberId}:percent`] = required;
+          else if (!Number.isFinite(Number(normalizeDigits(p)))) {
+            errs[`participant:${memberId}:percent`] = fieldErrorMessage("percent_invalid");
+          }
+        } else if (method === "EXACT") {
+          const a = exacts[memberId] ?? "";
+          if (a.trim() === "") errs[`participant:${memberId}:amount`] = required;
+          else if (tryParseToman(a) === null) {
+            errs[`participant:${memberId}:amount`] = fieldErrorMessage("amount_invalid");
+          }
+        }
+      }
+    } else {
+      itemRows.forEach((item, i) => {
+        if (item.name.trim() === "") {
+          errs[`item:${i}:name`] = fieldErrorMessage("item_name_required");
+        }
+        if (item.lineTotal.trim() === "") {
+          errs[`item:${i}:line_total`] = required;
+        } else if (tryParseToman(item.lineTotal) === null) {
+          errs[`item:${i}:line_total`] = fieldErrorMessage("amount_invalid");
+        }
+        const q = item.quantity.trim() === "" ? 1 : Number(normalizeDigits(item.quantity));
+        if (!Number.isInteger(q) || q < 1) {
+          errs[`item:${i}:quantity`] = fieldErrorMessage("quantity_invalid");
+        }
+        const assigned = Object.entries(item.weights);
+        if (assigned.length === 0) {
+          errs[`item:${i}:assignments`] = fieldErrorMessage("assignments_required");
+        }
+        for (const [memberId, w] of assigned) {
+          if (w.trim() === "" || tryParseToman(w) === null) {
+            errs[`item:${i}:assignment:${memberId}`] = fieldErrorMessage("amount_invalid");
+          }
+        }
+      });
+      for (const type of ADJUSTMENT_TYPES) {
+        const row = adjRows[type];
+        if (!row.enabled) continue;
+        if (row.mode === "FIXED") {
+          if (row.value.trim() === "") errs[`adjustment:${type}:value`] = required;
+          else if (tryParseToman(row.value) === null) {
+            errs[`adjustment:${type}:value`] = fieldErrorMessage("amount_invalid");
+          }
+        } else if (
+          row.value.trim() !== "" &&
+          !Number.isFinite(Number(normalizeDigits(row.value)))
+        ) {
+          errs[`adjustment:${type}:value`] = fieldErrorMessage("percent_invalid");
+        }
+      }
+    }
+    return errs;
+  }
+
+  /**
+   * Maps the API error `fields` (body paths → codes) onto this form's
+   * field ids, using the same state the submitted body was built from
+   * (participant/assignment indices resolve through the sent order).
+   * Returns the mapped messages plus whether anything could not be
+   * placed on a field (then the top-level message is shown too).
+   */
+  function mapApiFields(fields: Record<string, string>): {
+    mapped: Record<string, string>;
+    unmapped: boolean;
+  } {
+    const mapped: Record<string, string> = {};
+    let unmapped = false;
+    const enabledAdjTypes = ADJUSTMENT_TYPES.filter((type) => adjRows[type].enabled);
+    for (const [path, code] of Object.entries(fields)) {
+      const message = fieldErrorMessage(code);
+      const parts = path.split(".");
+      const [head, a, b] = parts;
+      if (parts.length === 1) {
+        if (["description", "total_amount", "expense_date", "category_id", "note"].includes(head)) {
+          mapped[head] = message;
+        } else if (head === "payers" || head === "participants" || head === "items") {
+          mapped[head] = message;
+        } else {
+          unmapped = true;
+        }
+      } else if (head === "payers" && parts.length === 3) {
+        mapped[`payer:${a}:${b}`] = message;
+      } else if (head === "participants" && parts.length === 3) {
+        const memberId = selected[Number(a)];
+        if (memberId) mapped[`participant:${memberId}:${b}`] = message;
+        else unmapped = true;
+      } else if (head === "items" && parts.length === 3) {
+        mapped[`item:${a}:${b}`] = message;
+      } else if (head === "items" && parts.length === 5 && b === "assignments") {
+        const memberId = Object.keys(itemRows[Number(a)]?.weights ?? {})[Number(parts[3])];
+        if (memberId) mapped[`item:${a}:assignment:${memberId}`] = message;
+        else unmapped = true;
+      } else if (head === "adjustments" && parts.length === 3) {
+        const type = enabledAdjTypes[Number(a)];
+        if (type) mapped[`adjustment:${type}:value`] = message;
+        else unmapped = true;
+      } else {
+        unmapped = true;
+      }
+    }
+    return { mapped, unmapped };
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const clientErrors = validateClient();
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      return;
+    }
     setBusy(true);
     setError(null);
+    setFieldErrors({});
     try {
       let body = buildBody();
       if (method === "ITEMIZED" && payerRows.some((r) => r.amount === "")) {
@@ -334,7 +609,18 @@ export default function ExpenseForm({
             true,
           )
         : await send(`/api/v1/groups/${groupId}/expenses`, "POST", body, true);
-      if (!res.ok) throw new Error(await errorFrom(res));
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        const fields = data?.error?.fields as Record<string, string> | undefined;
+        if (fields && Object.keys(fields).length > 0) {
+          const { mapped, unmapped } = mapApiFields(fields);
+          setFieldErrors(mapped);
+          setError(unmapped ? (data?.error?.message ?? t("common.error")) : null);
+        } else {
+          setError(data?.error?.message ?? t("common.error"));
+        }
+        return;
+      }
       router.push(
         editing ? `/app/groups/${groupId}/expenses/${expenseId}` : `/app/groups/${groupId}`,
       );
@@ -352,25 +638,99 @@ export default function ExpenseForm({
     );
   }
 
+  // --- Live sum checks (arithmetic over the user's own inputs only) ---
+  const effectiveTotal: bigint | null =
+    method === "ITEMIZED" ? (previewTotal !== null ? BigInt(previewTotal) : null) : parsedTotal;
+  let payersSum: bigint | null = 0n;
+  for (const row of payerRows) {
+    if (payersSum === null) break;
+    if (row.amount.trim() === "") {
+      // An empty payer amount stands for the (effective) total itself.
+      if (effectiveTotal === null) payersSum = null;
+      else payersSum += effectiveTotal;
+    } else {
+      const v = tryParseToman(row.amount);
+      if (v === null) payersSum = null;
+      else payersSum += v;
+    }
+  }
+  const percentSum =
+    method === "PERCENT"
+      ? selected.reduce((acc, memberId) => {
+          const n = Number(normalizeDigits(percents[memberId] ?? ""));
+          return acc + (Number.isFinite(n) ? n : 0);
+        }, 0)
+      : null;
+  let exactSum: bigint | null = null;
+  if (method === "EXACT") {
+    exactSum = 0n;
+    for (const memberId of selected) {
+      const raw = exacts[memberId] ?? "";
+      if (raw.trim() === "") continue;
+      const v = tryParseToman(raw);
+      if (v === null) {
+        exactSum = null;
+        break;
+      }
+      exactSum += v;
+    }
+  }
+
+  function sumCheckLine(label: string, sum: bigint, totalValue: bigint) {
+    const diff = sum - totalValue;
+    return (
+      <p className={`text-sm ${diff === 0n ? "text-success" : "text-warning"}`}>
+        {label}: {formatToman(sum)} {t("money.toman")}
+        {diff === 0n ? (
+          <> — {t("expenses.sumOk")}</>
+        ) : (
+          <>
+            {" "}
+            — {diff < 0n ? t("expenses.sumUnder") : t("expenses.sumOver")}:{" "}
+            {formatToman(diff < 0n ? -diff : diff)} {t("money.toman")}
+          </>
+        )}
+      </p>
+    );
+  }
+
+  // Derived preview status: a result counts as current only when its
+  // fingerprint matches the live form state; an older result is stale.
+  const previewStatus: PreviewStatus =
+    previewBody() === null
+      ? "incomplete"
+      : previewError && previewError.key === formKey
+        ? "error"
+        : previewData && previewData.key === formKey
+          ? "ok"
+          : previewData
+            ? "stale"
+            : "loading";
+  const stale = previewStatus === "stale" || previewStatus === "loading";
+
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <Field label={t("expenses.description")}>
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-4">
+      <Field
+        label={t("expenses.description")}
+        error={fieldErrors.description}
+        fieldId="description"
+      >
         <Input
           type="text"
           required
+          invalid={!!fieldErrors.description}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
       </Field>
 
       {method !== "ITEMIZED" ? (
-        <Field label={t("expenses.amount")}>
-          <Input
-            type="text"
-            inputMode="numeric"
+        <Field label={t("expenses.amount")} error={fieldErrors.total_amount} fieldId="total_amount">
+          <MoneyInput
             required
+            invalid={!!fieldErrors.total_amount}
             value={total}
-            onChange={(e) => setTotal(e.target.value)}
+            onChange={setTotal}
           />
           {parsedTotal !== null ? (
             <span className="text-sm text-muted">
@@ -385,18 +745,21 @@ export default function ExpenseForm({
       ) : null}
 
       <div className="flex flex-wrap gap-4">
-        <Field label={t("expenses.date")}>
-          <Input
-            type="text"
-            required
-            placeholder="YYYY-MM-DD"
-            dir="ltr"
+        <Field label={t("expenses.date")} error={fieldErrors.expense_date} fieldId="expense_date">
+          <JalaliDatePicker
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={setDate}
+            today={today}
+            maxDate={addDays(today, 1)}
+            invalid={!!fieldErrors.expense_date}
           />
         </Field>
-        <Field label={t("expenses.category")}>
-          <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+        <Field label={t("expenses.category")} error={fieldErrors.category_id} fieldId="category_id">
+          <Select
+            value={categoryId}
+            invalid={!!fieldErrors.category_id}
+            onChange={(e) => setCategoryId(e.target.value)}
+          >
             <option value="">{t("expenses.noCategory")}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -407,17 +770,33 @@ export default function ExpenseForm({
         </Field>
       </div>
 
-      <Field label={t("expenses.note")}>
-        <Input type="text" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      <Field label={t("expenses.note")} error={fieldErrors.note} fieldId="note">
+        <Input
+          type="text"
+          maxLength={500}
+          invalid={!!fieldErrors.note}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
       </Field>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex flex-col gap-2" data-field-id="payers">
         <legend className="font-medium">{t("expenses.payers")}</legend>
+        {fieldErrors.payers ? (
+          <p role="alert" className="text-sm text-danger">
+            {fieldErrors.payers}
+          </p>
+        ) : null}
         {payerRows.map((row, i) => (
           <div key={i} className="flex flex-wrap items-end gap-2">
-            <Field label={t("expenses.payer")}>
+            <Field
+              label={t("expenses.payer")}
+              error={fieldErrors[`payer:${i}:member_id`]}
+              fieldId={`payer:${i}:member_id`}
+            >
               <Select
                 value={row.memberId}
+                invalid={!!fieldErrors[`payer:${i}:member_id`]}
                 onChange={(e) =>
                   setPayerRows((prev) =>
                     prev.map((r, j) => (j === i ? { ...r, memberId: e.target.value } : r)),
@@ -431,22 +810,25 @@ export default function ExpenseForm({
                 ))}
               </Select>
             </Field>
-            <Field label={t("expenses.exactAmount")}>
-              <Input
-                type="text"
-                inputMode="numeric"
+            <Field
+              label={t("expenses.exactAmount")}
+              error={fieldErrors[`payer:${i}:amount`]}
+              fieldId={`payer:${i}:amount`}
+            >
+              <MoneyInput
+                invalid={!!fieldErrors[`payer:${i}:amount`]}
                 placeholder={
                   method === "ITEMIZED"
                     ? previewTotal !== null
-                      ? String(previewTotal)
+                      ? formatToman(BigInt(previewTotal))
                       : ""
-                    : total
+                    : parsedTotal !== null
+                      ? formatToman(parsedTotal)
+                      : ""
                 }
                 value={row.amount}
-                onChange={(e) =>
-                  setPayerRows((prev) =>
-                    prev.map((r, j) => (j === i ? { ...r, amount: e.target.value } : r)),
-                  )
+                onChange={(raw) =>
+                  setPayerRows((prev) => prev.map((r, j) => (j === i ? { ...r, amount: raw } : r)))
                 }
               />
             </Field>
@@ -493,18 +875,28 @@ export default function ExpenseForm({
 
       {method === "ITEMIZED" ? (
         <>
-          <fieldset className="flex flex-col gap-3">
+          <fieldset className="flex flex-col gap-3" data-field-id="items">
             <legend className="font-medium">{t("expenses.items")}</legend>
+            {fieldErrors.items ? (
+              <p role="alert" className="text-sm text-danger">
+                {fieldErrors.items}
+              </p>
+            ) : null}
             {itemRows.map((item, i) => (
               <div
                 key={i}
                 className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3 shadow-card"
               >
                 <div className="flex flex-wrap items-end gap-2">
-                  <Field label={t("expenses.itemName")}>
+                  <Field
+                    label={t("expenses.itemName")}
+                    error={fieldErrors[`item:${i}:name`]}
+                    fieldId={`item:${i}:name`}
+                  >
                     <Input
                       type="text"
                       required
+                      invalid={!!fieldErrors[`item:${i}:name`]}
                       value={item.name}
                       onChange={(e) =>
                         setItemRows((prev) =>
@@ -513,24 +905,32 @@ export default function ExpenseForm({
                       }
                     />
                   </Field>
-                  <Field label={t("expenses.lineTotal")}>
-                    <Input
-                      type="text"
-                      inputMode="numeric"
+                  <Field
+                    label={t("expenses.lineTotal")}
+                    error={fieldErrors[`item:${i}:line_total`]}
+                    fieldId={`item:${i}:line_total`}
+                  >
+                    <MoneyInput
                       required
+                      invalid={!!fieldErrors[`item:${i}:line_total`]}
                       value={item.lineTotal}
-                      onChange={(e) =>
+                      onChange={(raw) =>
                         setItemRows((prev) =>
-                          prev.map((r, j) => (j === i ? { ...r, lineTotal: e.target.value } : r)),
+                          prev.map((r, j) => (j === i ? { ...r, lineTotal: raw } : r)),
                         )
                       }
                       className="w-32"
                     />
                   </Field>
-                  <Field label={t("expenses.quantity")}>
+                  <Field
+                    label={t("expenses.quantity")}
+                    error={fieldErrors[`item:${i}:quantity`]}
+                    fieldId={`item:${i}:quantity`}
+                  >
                     <Input
                       type="text"
                       inputMode="numeric"
+                      invalid={!!fieldErrors[`item:${i}:quantity`]}
                       value={item.quantity}
                       onChange={(e) =>
                         setItemRows((prev) =>
@@ -551,8 +951,13 @@ export default function ExpenseForm({
                     </Button>
                   ) : null}
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1" data-field-id={`item:${i}:assignments`}>
                   <span className="text-sm text-muted">{t("expenses.consumers")}</span>
+                  {fieldErrors[`item:${i}:assignments`] ? (
+                    <span role="alert" className="text-sm text-danger">
+                      {fieldErrors[`item:${i}:assignments`]}
+                    </span>
+                  ) : null}
                   {eligible.map((m) => (
                     <div key={m.id} className="flex flex-wrap items-center gap-2">
                       <label className="flex items-center gap-2">
@@ -575,23 +980,34 @@ export default function ExpenseForm({
                         <span>{m.display_name}</span>
                       </label>
                       {m.id in item.weights ? (
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          aria-label={t("expenses.weight")}
-                          placeholder={t("expenses.weight")}
-                          value={item.weights[m.id]}
-                          onChange={(e) =>
-                            setItemRows((prev) =>
-                              prev.map((r, j) =>
-                                j === i
-                                  ? { ...r, weights: { ...r.weights, [m.id]: e.target.value } }
-                                  : r,
-                              ),
-                            )
-                          }
-                          className="w-24"
-                        />
+                        <span
+                          className="flex flex-col gap-1"
+                          data-field-id={`item:${i}:assignment:${m.id}`}
+                        >
+                          <Input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={t("expenses.weight")}
+                            placeholder={t("expenses.weight")}
+                            invalid={!!fieldErrors[`item:${i}:assignment:${m.id}`]}
+                            value={item.weights[m.id]}
+                            onChange={(e) =>
+                              setItemRows((prev) =>
+                                prev.map((r, j) =>
+                                  j === i
+                                    ? { ...r, weights: { ...r.weights, [m.id]: e.target.value } }
+                                    : r,
+                                ),
+                              )
+                            }
+                            className="w-24"
+                          />
+                          {fieldErrors[`item:${i}:assignment:${m.id}`] ? (
+                            <span role="alert" className="text-sm text-danger">
+                              {fieldErrors[`item:${i}:assignment:${m.id}`]}
+                            </span>
+                          ) : null}
+                        </span>
                       ) : null}
                     </div>
                   ))}
@@ -663,19 +1079,36 @@ export default function ExpenseForm({
                         label={
                           row.mode === "PERCENT" ? t("expenses.percent") : t("expenses.exactAmount")
                         }
+                        error={fieldErrors[`adjustment:${type}:value`]}
+                        fieldId={`adjustment:${type}:value`}
                       >
-                        <Input
-                          type="text"
-                          inputMode="decimal"
-                          value={row.value}
-                          onChange={(e) =>
-                            setAdjRows((prev) => ({
-                              ...prev,
-                              [type]: { ...prev[type], value: e.target.value },
-                            }))
-                          }
-                          className="w-28"
-                        />
+                        {row.mode === "FIXED" ? (
+                          <MoneyInput
+                            invalid={!!fieldErrors[`adjustment:${type}:value`]}
+                            value={row.value}
+                            onChange={(raw) =>
+                              setAdjRows((prev) => ({
+                                ...prev,
+                                [type]: { ...prev[type], value: raw },
+                              }))
+                            }
+                            className="w-28"
+                          />
+                        ) : (
+                          <Input
+                            type="text"
+                            inputMode="decimal"
+                            invalid={!!fieldErrors[`adjustment:${type}:value`]}
+                            value={row.value}
+                            onChange={(e) =>
+                              setAdjRows((prev) => ({
+                                ...prev,
+                                [type]: { ...prev[type], value: e.target.value },
+                              }))
+                            }
+                            className="w-28"
+                          />
+                        )}
                       </Field>
                       <Field
                         label={
@@ -708,84 +1141,159 @@ export default function ExpenseForm({
           </fieldset>
         </>
       ) : (
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex flex-col gap-2" data-field-id="participants">
           <legend className="font-medium">{t("expenses.participants")}</legend>
-          {eligible.map((m) => (
-            <div key={m.id} className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  className="accent-accent"
-                  checked={selected.includes(m.id)}
-                  onChange={() => toggleParticipant(m.id)}
-                />
-                <span>{m.display_name}</span>
-              </label>
-              {selected.includes(m.id) && method === "SHARES" ? (
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  aria-label={t("expenses.weight")}
-                  placeholder={t("expenses.weight")}
-                  value={weights[m.id] ?? ""}
-                  onChange={(e) => setWeights((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                  className="w-24"
-                />
-              ) : null}
-              {selected.includes(m.id) && method === "PERCENT" ? (
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  aria-label={t("expenses.percent")}
-                  placeholder={t("expenses.percent")}
-                  value={percents[m.id] ?? ""}
-                  onChange={(e) => setPercents((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                  className="w-24"
-                />
-              ) : null}
-              {selected.includes(m.id) && method === "EXACT" ? (
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  aria-label={t("expenses.exactAmount")}
-                  placeholder={t("expenses.exactAmount")}
-                  value={exacts[m.id] ?? ""}
-                  onChange={(e) => setExacts((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                  className="w-32"
-                />
-              ) : null}
-            </div>
-          ))}
+          {fieldErrors.participants ? (
+            <p role="alert" className="text-sm text-danger">
+              {fieldErrors.participants}
+            </p>
+          ) : null}
+          {eligible.map((m) => {
+            const kind =
+              method === "SHARES"
+                ? "weight"
+                : method === "PERCENT"
+                  ? "percent"
+                  : method === "EXACT"
+                    ? "amount"
+                    : null;
+            const rowError = kind ? fieldErrors[`participant:${m.id}:${kind}`] : undefined;
+            return (
+              <div key={m.id} className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="accent-accent"
+                    checked={selected.includes(m.id)}
+                    onChange={() => toggleParticipant(m.id)}
+                  />
+                  <span>{m.display_name}</span>
+                </label>
+                {selected.includes(m.id) && method === "SHARES" ? (
+                  <span
+                    className="flex flex-col gap-1"
+                    data-field-id={`participant:${m.id}:weight`}
+                  >
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label={t("expenses.weight")}
+                      placeholder={t("expenses.weight")}
+                      invalid={!!rowError}
+                      value={weights[m.id] ?? ""}
+                      onChange={(e) => setWeights((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                      className="w-24"
+                    />
+                    {rowError ? (
+                      <span role="alert" className="text-sm text-danger">
+                        {rowError}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {selected.includes(m.id) && method === "PERCENT" ? (
+                  <span
+                    className="flex flex-col gap-1"
+                    data-field-id={`participant:${m.id}:percent`}
+                  >
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label={t("expenses.percent")}
+                      placeholder={t("expenses.percent")}
+                      invalid={!!rowError}
+                      value={percents[m.id] ?? ""}
+                      onChange={(e) => setPercents((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                      className="w-24"
+                    />
+                    {rowError ? (
+                      <span role="alert" className="text-sm text-danger">
+                        {rowError}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {selected.includes(m.id) && method === "EXACT" ? (
+                  <span
+                    className="flex flex-col gap-1"
+                    data-field-id={`participant:${m.id}:amount`}
+                  >
+                    <MoneyInput
+                      aria-label={t("expenses.exactAmount")}
+                      placeholder={t("expenses.exactAmount")}
+                      invalid={!!rowError}
+                      value={exacts[m.id] ?? ""}
+                      onChange={(raw) => setExacts((prev) => ({ ...prev, [m.id]: raw }))}
+                      className="w-32"
+                    />
+                    {rowError ? (
+                      <span role="alert" className="text-sm text-danger">
+                        {rowError}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
         </fieldset>
       )}
 
-      {preview ? (
-        <div className="rounded-card border border-accent bg-accent-soft p-3">
+      {/* Sticky live summary: sum checks over the user's own inputs plus
+          the server-computed preview. Stale numbers are dimmed, never
+          presented as current. */}
+      <div className="sticky bottom-20 z-10 flex flex-col gap-1 rounded-card border border-accent bg-accent-soft p-3 shadow-card">
+        <div className="flex items-center justify-between gap-2">
           <p className="font-medium">{t("expenses.shares")}</p>
-          {method === "ITEMIZED" && previewTotal !== null ? (
-            <p className="text-sm text-muted">
-              {t("expenses.computedTotal")}: {formatToman(BigInt(previewTotal))} {t("money.toman")}
-            </p>
+          {stale ? (
+            <span className="text-sm text-muted">{t("expenses.previewUpdating")}</span>
           ) : null}
-          <ul className="mt-1 flex flex-col gap-1">
-            {preview.map((s) => (
-              <li key={s.member_id} className="flex justify-between">
-                <span>{memberName(s.member_id)}</span>
-                <span>
-                  {formatToman(BigInt(s.share_amount))} {t("money.toman")}
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
-      ) : null}
+
+        {payersSum !== null && effectiveTotal !== null
+          ? sumCheckLine(t("expenses.payersSum"), payersSum, effectiveTotal)
+          : null}
+        {method === "PERCENT" && percentSum !== null ? (
+          <p className={`text-sm ${percentSum === 100 ? "text-success" : "text-warning"}`}>
+            {t("expenses.percentSum")}: {toFaDigits(String(percentSum))} از {toFaDigits("100")}
+            {percentSum === 100 ? " ✓" : ""}
+          </p>
+        ) : null}
+        {method === "EXACT" && exactSum !== null && effectiveTotal !== null
+          ? sumCheckLine(t("expenses.exactSum"), exactSum, effectiveTotal)
+          : null}
+
+        {previewStatus === "incomplete" ? (
+          <p className="text-sm text-muted">{t("expenses.previewIncomplete")}</p>
+        ) : null}
+        {previewStatus === "error" ? (
+          <p className="text-sm text-danger">{previewError?.message}</p>
+        ) : null}
+        {preview ? (
+          <div className={stale ? "opacity-60" : ""}>
+            {method === "ITEMIZED" && previewTotal !== null ? (
+              <p className="text-sm text-muted">
+                {t("expenses.computedTotal")}: {formatToman(BigInt(previewTotal))}{" "}
+                {t("money.toman")}
+              </p>
+            ) : null}
+            <ul className="mt-1 flex flex-col gap-1">
+              {preview.map((s) => (
+                <li key={s.member_id} className="flex justify-between">
+                  <span>{memberName(s.member_id)}</span>
+                  <span>
+                    {formatToman(BigInt(s.share_amount))} {t("money.toman")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
 
       {error ? <p className="text-danger">{error}</p> : null}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={busy} onClick={onPreview} variant="outlineAccent">
-          {t("expenses.preview")}
-        </Button>
         <Button type="submit" disabled={busy}>
           {busy ? t("common.loading") : editing ? t("expenses.saveChanges") : t("expenses.submit")}
         </Button>

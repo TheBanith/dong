@@ -3,10 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import JalaliDatePicker from "@/components/dates/JalaliDatePicker";
 import { useGroupTabs, type SettlementPrefill } from "@/components/groups/group-tabs-context";
-import { Badge, Button, Field, Input, Select } from "@/components/ui";
+import { Badge, Button, Field, Input, MoneyInput, Select } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman, normalizeDigits } from "@/lib/digits";
+import { fieldErrorMessage, focusFirstFieldError } from "@/lib/field-errors";
+import { formatJalaliDate } from "@/lib/jalali";
 import type { PublicSettlement } from "@/modules/settlements/service";
 
 export interface PanelMember {
@@ -27,6 +30,8 @@ interface Props {
   today: string;
 }
 
+const EMPTY_FIELD_ERRORS: Record<string, string> = {};
+
 /** Parses a Toman amount typed with Latin/Persian/Arabic digits; null when invalid. */
 function parseAmount(raw: string): bigint | null {
   const normalized = normalizeDigits(raw.trim());
@@ -39,8 +44,9 @@ function parseAmount(raw: string): bigint | null {
 }
 
 /**
- * Settlements tab of the group page (T5.4/T6.3; Redesign R2): the
- * record-settlement form (with the BAL-3 over-debt warning) and the
+ * Settlements tab of the group page (T5.4/T6.3; Redesign R2; R3: Jalali
+ * date picker + Jalali history dates, MoneyInput, field-level errors):
+ * the record-settlement form (with the BAL-3 over-debt warning) and the
  * settlements history with void actions. The Simplify-Debts suggestions
  * live in the «بالانس‌ها» tab (SettlementSuggestions); their
  * «ثبت به‌عنوان تسویه» action arrives here as a one-shot prefill through
@@ -74,8 +80,21 @@ export default function SettlementPanel({
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    key: string;
+    errors: Record<string, string>;
+  }>({ key: "", errors: {} });
   const [busy, setBusy] = useState(false);
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
+
+  // Redesign R3: field errors are tagged with a fingerprint of the form
+  // state they were produced for and stop applying the moment the user
+  // edits (derived state — no clearing effect needed).
+  const formKey = JSON.stringify([payerId, receiverId, amount, date, note]);
+  const fieldErrors = errorState.key === formKey ? errorState.errors : EMPTY_FIELD_ERRORS;
+  function setFieldErrors(errors: Record<string, string>) {
+    setErrorState({ key: formKey, errors });
+  }
 
   const parsedAmount = amount ? parseAmount(amount) : null;
   // BAL-3: settling MORE than the current debt is allowed, but warned.
@@ -100,10 +119,35 @@ export default function SettlementPanel({
     }
   }, [appliedPrefill]);
 
+  // Redesign R3: after a failed submit the first errored field is
+  // scrolled into view and focused.
+  useEffect(() => {
+    focusFirstFieldError(formRef.current, Object.keys(fieldErrors));
+  }, [fieldErrors]);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Client-side required/format checks land on their fields (R3); the
+    // server re-validates everything regardless.
+    const clientErrors: Record<string, string> = {};
+    if (payerId === "") {
+      clientErrors.payer_member_id = fieldErrorMessage("required");
+    }
+    if (receiverId === "") {
+      clientErrors.receiver_member_id = fieldErrorMessage("required");
+    }
+    if (amount.trim() === "") {
+      clientErrors.amount = fieldErrorMessage("required");
+    } else if (parseAmount(amount) === null) {
+      clientErrors.amount = fieldErrorMessage("amount_invalid");
+    }
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      return;
+    }
     setBusy(true);
     setError(null);
+    setFieldErrors({});
     try {
       const res = await fetch(`/api/v1/groups/${groupId}/settlements`, {
         method: "POST",
@@ -118,7 +162,28 @@ export default function SettlementPanel({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        throw new Error(data?.error?.message ?? t("common.error"));
+        const fields = data?.error?.fields as Record<string, string> | undefined;
+        if (fields && Object.keys(fields).length > 0) {
+          // Settlement body paths are exactly the form's field ids.
+          const mapped: Record<string, string> = {};
+          let unmapped = false;
+          for (const [key, code] of Object.entries(fields)) {
+            if (
+              ["payer_member_id", "receiver_member_id", "amount", "settled_on", "note"].includes(
+                key,
+              )
+            ) {
+              mapped[key] = fieldErrorMessage(code);
+            } else {
+              unmapped = true;
+            }
+          }
+          setFieldErrors(mapped);
+          setError(unmapped ? (data?.error?.message ?? t("common.error")) : null);
+        } else {
+          setError(data?.error?.message ?? t("common.error"));
+        }
+        return;
       }
       setAmount("");
       setNote("");
@@ -136,13 +201,20 @@ export default function SettlementPanel({
       <form
         ref={formRef}
         onSubmit={onSubmit}
+        noValidate
         className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card"
       >
         <h3 className="text-base font-semibold">{t("settlements.add")}</h3>
-        <Field label={t("settlements.payer")} className="text-sm">
+        <Field
+          label={t("settlements.payer")}
+          className="text-sm"
+          error={fieldErrors.payer_member_id}
+          fieldId="payer_member_id"
+        >
           <Select
             className="w-full text-sm"
             value={payerId}
+            invalid={!!fieldErrors.payer_member_id}
             onChange={(e) => setPayerId(e.target.value)}
             required
           >
@@ -154,10 +226,16 @@ export default function SettlementPanel({
             ))}
           </Select>
         </Field>
-        <Field label={t("settlements.receiver")} className="text-sm">
+        <Field
+          label={t("settlements.receiver")}
+          className="text-sm"
+          error={fieldErrors.receiver_member_id}
+          fieldId="receiver_member_id"
+        >
           <Select
             className="w-full text-sm"
             value={receiverId}
+            invalid={!!fieldErrors.receiver_member_id}
             onChange={(e) => setReceiverId(e.target.value)}
             required
           >
@@ -169,30 +247,48 @@ export default function SettlementPanel({
             ))}
           </Select>
         </Field>
-        <Field label={t("settlements.amount")} className="text-sm">
-          <Input
+        <Field
+          label={t("settlements.amount")}
+          className="text-sm"
+          error={fieldErrors.amount}
+          fieldId="amount"
+        >
+          <MoneyInput
             className="w-full text-sm"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            inputMode="numeric"
+            invalid={!!fieldErrors.amount}
+            onChange={setAmount}
             required
           />
         </Field>
         {overDebt ? (
           <p className="text-sm text-warning">{t("settlements.overDebtWarning")}</p>
         ) : null}
-        <Field label={t("settlements.date")} className="text-sm">
-          <Input
+        <Field
+          label={t("settlements.date")}
+          className="text-sm"
+          error={fieldErrors.settled_on}
+          fieldId="settled_on"
+        >
+          <JalaliDatePicker
             className="w-full text-sm"
-            type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={setDate}
+            today={today}
+            maxDate={today}
+            invalid={!!fieldErrors.settled_on}
           />
         </Field>
-        <Field label={t("settlements.note")} className="text-sm">
+        <Field
+          label={t("settlements.note")}
+          className="text-sm"
+          error={fieldErrors.note}
+          fieldId="note"
+        >
           <Input
             className="w-full text-sm"
             value={note}
+            invalid={!!fieldErrors.note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={500}
           />
@@ -220,7 +316,7 @@ export default function SettlementPanel({
                   </span>
                   <span className="text-muted">
                     {formatToman(BigInt(s.amount))} {t("money.toman")} ·{" "}
-                    <span dir="ltr">{s.settled_on}</span>
+                    {formatJalaliDate(s.settled_on)}
                   </span>
                   {s.status === "VOIDED" ? <Badge>{t("settlements.statusVoided")}</Badge> : null}
                 </div>

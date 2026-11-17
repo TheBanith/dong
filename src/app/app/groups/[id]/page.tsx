@@ -14,6 +14,7 @@ import SettlementSuggestions from "@/components/settlements/SettlementSuggestion
 import { Badge, Card } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
+import { formatJalaliDate } from "@/lib/jalali";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
 import { getGroupBalances } from "@/modules/balances/service";
@@ -127,8 +128,8 @@ export default async function GroupPage({
                     <span className="block font-semibold">
                       {formatToman(BigInt(e.total_amount))} {t("money.toman")}
                     </span>
-                    <span className="block text-sm text-muted" dir="ltr">
-                      {e.expense_date}
+                    <span className="block text-sm text-muted">
+                      {formatJalaliDate(e.expense_date)}
                     </span>
                   </span>
                 </Link>

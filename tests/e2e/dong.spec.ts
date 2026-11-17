@@ -208,8 +208,8 @@ test("scenario 4: itemized expense matches the §4.3 worked example", async () =
   await adjRow(3).locator('input[type="text"]').fill("20000");
   await adjRow(3).locator("select").nth(1).selectOption("EQUAL");
 
-  // Preview computes the server total: 574,040 (the §4.3 golden total).
-  await pageA.getByRole("button", { name: "پیش‌نمایش تقسیم" }).click();
+  // Redesign R3: the live preview computes the server total automatically
+  // (debounced, no manual preview button) — 574,040, the §4.3 golden total.
   await expect(pageA.getByText("۵۷۴٬۰۴۰").first()).toBeVisible();
 
   await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
@@ -231,6 +231,8 @@ test("scenario 5: edit an expense, version history, soft delete", async () => {
   await pageA.getByRole("link", { name: /ناهار گروهی/ }).click();
   await expect(pageA).toHaveURL(new RegExp(`/expenses/[0-9a-f-]+$`));
 
+  // Redesign R3: the detail page is view-first — reveal the edit form.
+  await pageA.getByRole("button", { name: "ویرایش هزینه" }).click();
   const editSection = pageA.locator("section").filter({ hasText: "ویرایش هزینه" }).last();
   await editSection.getByLabel("توضیح").fill("ناهار و شام");
   await editSection.getByLabel("مبلغ کل (تومان)").fill("120000");
@@ -350,9 +352,11 @@ test("scenario 10: Persian-digit input, Jalali month names, amount cap error hid
   await expect(pageA.getByText("۹۰٬۰۰۰ تومان").first()).toBeVisible();
 
   // Above the (undisclosed) cap: the error must not reveal the cap value.
+  // (Redesign R3: the same message can surface in the live-preview card as
+  // well as the submit error line — either rendering proves the point.)
   await pageA.getByLabel("مبلغ کل (تومان)").fill("200000000");
   await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
-  const error = pageA.getByText("مبلغ واردشده مجاز نیست.");
+  const error = pageA.getByText("مبلغ واردشده مجاز نیست.").first();
   await expect(error).toBeVisible();
   await expect(error).not.toContainText("100");
 

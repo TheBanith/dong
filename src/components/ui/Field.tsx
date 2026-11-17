@@ -11,16 +11,21 @@ import type { ReactNode } from "react";
 export default function Field({
   label,
   error,
+  fieldId,
   className = "",
   children,
 }: {
   label: ReactNode;
   error?: string | null;
+  /** Redesign R3: stable id used to scroll/focus the first errored field
+   *  after a failed submit (see lib/field-errors). Rendered as
+   *  `data-field-id` on the label. */
+  fieldId?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    <label className={`flex flex-col gap-1 ${className}`.trim()}>
+    <label className={`flex flex-col gap-1 ${className}`.trim()} data-field-id={fieldId}>
       <span>{label}</span>
       {children}
       {error ? (

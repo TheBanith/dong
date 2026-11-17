@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatToman, normalizeDigits, toFaDigits } from "@/lib/digits";
+import { formatMoneyInputValue, formatToman, normalizeDigits, toFaDigits } from "@/lib/digits";
 
 describe("toFaDigits", () => {
   it("converts Latin digits to Persian digits", () => {
@@ -25,6 +25,24 @@ describe("normalizeDigits", () => {
   it("strips thousand separators and spaces", () => {
     expect(normalizeDigits("۱٬۲۳۴٬۵۶۷")).toBe("1234567");
     expect(normalizeDigits("1,234,567")).toBe("1234567");
+  });
+});
+
+describe("formatMoneyInputValue", () => {
+  it("groups pure digit strings as Persian digits while typing", () => {
+    expect(formatMoneyInputValue("574040")).toBe("۵۷۴٬۰۴۰");
+    expect(formatMoneyInputValue("90000")).toBe("۹۰٬۰۰۰");
+    expect(formatMoneyInputValue("0")).toBe("۰");
+  });
+
+  it("accepts Persian/Arabic-Indic digits and existing separators", () => {
+    expect(formatMoneyInputValue("۹۰۰۰۰")).toBe("۹۰٬۰۰۰");
+    expect(formatMoneyInputValue("90,000")).toBe("۹۰٬۰۰۰");
+  });
+
+  it("shows non-digit input verbatim so a typo stays visible", () => {
+    expect(formatMoneyInputValue("12a3")).toBe("12a3");
+    expect(formatMoneyInputValue("")).toBe("");
   });
 });
 

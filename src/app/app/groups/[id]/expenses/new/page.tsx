@@ -13,8 +13,8 @@ import { listMembers } from "@/modules/members/service";
 
 export const dynamic = "force-dynamic";
 
-/** New-expense page: the simple expense form for one group. The date field
- *  is Gregorian YYYY-MM-DD for now (Jalali conversion is Phase 9 polish). */
+/** New-expense page: the expense form for one group. The date is picked
+ *  in Jalali (Redesign R3); the form value stays Gregorian ISO. */
 export default async function NewExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const session = await sessionFromCookies();
   if (!session) redirect("/login");

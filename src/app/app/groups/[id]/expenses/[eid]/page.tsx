@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { systemClock } from "@/adapters/clock";
-import { DeleteExpenseButton } from "@/components/expenses/ExpenseActions";
-import ExpenseForm from "@/components/expenses/ExpenseForm";
+import ExpenseEditSection from "@/components/expenses/ExpenseEditSection";
 import { Badge } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
+import { formatJalaliDate } from "@/lib/jalali";
 import { ApiError } from "@/lib/errors";
 import { sessionFromCookies } from "@/modules/auth/guard";
 import { getExpense, listExpenseVersions } from "@/modules/expenses/service";
@@ -40,8 +40,10 @@ function adjustmentLabel(type: string): string {
   return type;
 }
 
-/** Expense detail: fields, payers, splits, the full version history, and
- *  (for the creator or Admin+) the edit form + soft-delete action. */
+/** Expense detail (Redesign R3): view-first — fields, payers, splits,
+ *  the full version history — with the edit form behind the «ویرایش»
+ *  action (ExpenseEditSection) for the creator or Admin+, next to the
+ *  soft-delete action. Dates render Jalali (lib/jalali). */
 export default async function ExpenseDetailPage({
   params,
 }: {
@@ -104,9 +106,7 @@ export default async function ExpenseDetailPage({
         </div>
         <div>
           <dt className="text-sm text-faint">{t("expenses.date")}</dt>
-          <dd dir="ltr" className="text-right">
-            {expense.expense_date}
-          </dd>
+          <dd>{formatJalaliDate(expense.expense_date)}</dd>
         </div>
         <div>
           <dt className="text-sm text-faint">{t("expenses.splitMethod")}</dt>
@@ -261,24 +261,16 @@ export default async function ExpenseDetailPage({
       </section>
 
       {canModify ? (
-        <>
-          <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card">
-            <h2 className="text-lg font-semibold">{t("expenses.edit")}</h2>
-            <ExpenseForm
-              groupId={group.id}
-              members={members}
-              categories={categories.filter((c) => !c.archived_at)}
-              myMemberId={myMember.id}
-              today={tehranToday(systemClock)}
-              expenseId={expense.id}
-              currentVersion={expense.current_version}
-              initial={expense}
-            />
-          </section>
-          <div>
-            <DeleteExpenseButton groupId={group.id} expenseId={expense.id} />
-          </div>
-        </>
+        <ExpenseEditSection
+          groupId={group.id}
+          members={members}
+          categories={categories.filter((c) => !c.archived_at)}
+          myMemberId={myMember.id}
+          today={tehranToday(systemClock)}
+          expenseId={expense.id}
+          currentVersion={expense.current_version}
+          initial={expense}
+        />
       ) : null}
     </main>
   );
