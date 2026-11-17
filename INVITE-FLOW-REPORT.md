@@ -161,3 +161,19 @@ Nothing functional. Deployment is the parent step. One judgement call to
 note: the preview endpoint intentionally returns the invited email to the
 token holder — that is the person the invitation email was addressed to,
 and the token is the credential; no other data is exposed.
+
+## Deployment addendum (2026-11-17)
+
+Commit `b4d99b0` deployed to production (https://dong.cestmoi.ir) via
+rsync over the Tailscale SSH route (`.env`, `node_modules`, `backups`
+excluded; server `.env` untouched) and `scripts/deploy.sh`, which ended
+with `== deploy OK ==`: all migrations applied (no new migrations in
+this release), app + worker containers recreated, server-side smoke
+tests passed (HTTP → 308 redirect; HTTPS `/api/health` ok).
+Independent verification from outside: homepage → HTTP 200;
+`/api/health` → `{"status":"ok","db":"up"}`; and the new endpoint
+behaves — `GET /api/v1/invitations/preview?token=invalid-token-for-check`
+→ HTTP 400 with the standard error shape
+(`{"error":{"code":"TOKEN_INVALID",…}}`), not a 404/500. This release
+adds the invitations-preview API route and changes register/request
+handling; no env changes were involved.
