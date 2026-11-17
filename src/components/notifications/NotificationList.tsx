@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Button, EmptyState, IconBell } from "@/components/ui";
+import { Button, EmptyState, Shamsa } from "@/components/ui";
 import { t } from "@/i18n";
 import { toFaDigits } from "@/lib/digits";
 import { formatJalaliDateTime } from "@/lib/jalali";
@@ -76,7 +76,7 @@ export default function NotificationList({
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {items.length === 0 ? (
         <EmptyState
-          icon={<IconBell className="size-6" />}
+          motif={<Shamsa className="size-20" />}
           title={t("notifications.empty")}
           hint={t("notifications.emptyHint")}
         />

@@ -1,1 +1,30 @@
-{"background_color":"#0f766e","description":"ثبت و تسویهٔ هزینه‌های مشترک","dir":"rtl","display":"standalone","icons":[{"sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icons/icon-maskable-512.png","type":"image/png"}],"lang":"fa","name":"دنگ","scope":"/","short_name":"دنگ","start_url":"/","theme_color":"#0f766e"}
+{
+  "background_color": "#0f2c42",
+  "description": "ثبت و تسویهٔ هزینه‌های مشترک",
+  "dir": "rtl",
+  "display": "standalone",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "src": "/icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "sizes": "512x512",
+      "src": "/icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icons/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "fa",
+  "name": "دنگ",
+  "scope": "/",
+  "short_name": "دنگ",
+  "start_url": "/",
+  "theme_color": "#0f2c42"
+}

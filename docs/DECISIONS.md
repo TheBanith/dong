@@ -149,6 +149,12 @@ Pool معمولی `pg`/`postgres.js` روی کانتینر؛ محدودیت Per-
 
 UI redesign direction A «دنگِ صیقلی» chosen by Hadi on 2026-11-17, with two ideas borrowed from direction B: personal balance summary card (R2) and always-visible live split preview (R3).
 
+## DEC-2026-11-17-C — هویت بصری: «کاشی» (Tilework)
+
+**وضعیت:** تصمیم Hadi — ۲۰۲۶-۱۱-۱۷
+
+Visual identity «کاشی» (Tilework) chosen by Hadi on 2026-11-17, from the three identity concepts previewed in the `dong-theme-concepts` artifact (شبِ فیروزه / کاشی / سادگی). The khatam tilework pattern — true eight-pointed-star lattice geometry with brass inlay rules over a deep lapis ground, two-tier diamond frieze, and the Shamsa medallion — was refined through two further passes at Hadi's request and approved by him as-is ("That's the masterpiece"). Applied across the app in Redesign R5: header frieze band, ghosted lattice under content, balance-card corner star, Shamsa empty states + landing hero, crafted double-border primary buttons, brass tokens, and a khatam-star PWA icon. Brass is a decorative accent only, never body text; the R1 WCAG AA contrast verification must stay green.
+
 ## GATE-2026-11-17 — عبور از دروازهٔ مالی (Financial Gate)
 
 **وضعیت:** تأییدشده توسط Hadi — ۲۰۲۶-۱۱-۱۷

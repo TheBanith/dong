@@ -1,3 +1,4 @@
+import { KhatamStar } from "@/components/ui";
 import { t } from "@/i18n";
 import { formatToman } from "@/lib/digits";
 
@@ -19,7 +20,10 @@ export default function PersonalBalanceCard({ balance }: { balance: number | nul
     state === "creditor" ? "text-success" : state === "debtor" ? "text-danger" : "text-muted";
 
   return (
-    <div className={`rounded-card border border-border p-4 shadow-card ${surface}`}>
+    <div className={`relative overflow-hidden rounded-card border border-border p-4 shadow-card ${surface}`}>
+      {/* کاشی corner motif (R5): a miniature khatam star at the
+          card's end corner — decorative only. */}
+      <KhatamStar className="pointer-events-none absolute end-2 top-2 size-11 opacity-50" />
       <p className="text-sm text-muted">{t("balances.yourBalance")}</p>
       <p className="mt-1 text-lg font-semibold">
         {t("balances.you")}{" "}
