@@ -4,10 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
  * Seamless invite flow — integration tests against the REAL local
  * PostgreSQL (dong_test):
  *  · the public invitation preview (service + route): valid / invalid /
- *    used / expired tokens, and previewing never consumes the token;
- *  · invite propagation through registration: register/request carries
- *    the invite token into the completion email link (service + route),
- *    so finishing registration can return to /accept-invite.
+ *    used / expired tokens, and previewing never consumes the token.
+ * (The invite-propagation-through-registration suite that lived here
+ * tested the register/request email-link carry, retired by the router
+ * auth flow — DEC-2026-11-18-A; the invite journey is covered by E2E
+ * scenario 11.)
  *
  * App modules read DATABASE_URL at import time, so the environment is
  * pointed at dong_test BEFORE dynamic imports happen (beforeAll).
@@ -43,20 +44,14 @@ let groups: GroupService;
 let members: MemberService;
 let dbModule: DbModule;
 let previewRoute: RouteModule;
-let registerRequestRoute: RouteModule;
 let rateLimit: typeof import("@/modules/auth/rate-limit");
 
 const PASSWORD = "sup3r-secret-pw";
 
 async function registerUser(email: string, displayName: string): Promise<{ userId: string }> {
-  await auth.requestRegistration(email);
-  const { rows } = await testPool.query<{ text_body: string }>(
-    "SELECT text_body FROM email_outbox WHERE lower(to_email) = $1 ORDER BY created_at DESC LIMIT 1",
-    [email.toLowerCase()],
-  );
-  expect(rows).toHaveLength(1);
-  const raw = tokenFromOutboxBody(rows[0].text_body);
-  const { user } = await auth.completeRegistration({ token: raw, displayName, password: PASSWORD });
+  // Router auth (DEC-2026-11-18-A): registration is immediate — no
+  // email round-trip — so fixtures register through the service at once.
+  const { user } = await auth.registerUser({ email, displayName, password: PASSWORD });
   return { userId: user.id };
 }
 
@@ -88,7 +83,6 @@ beforeAll(async () => {
   members = await import("@/modules/members/service");
   dbModule = await import("@/db");
   previewRoute = await import("@/app/api/v1/invitations/preview/route");
-  registerRequestRoute = await import("@/app/api/v1/auth/register/request/route");
   rateLimit = await import("@/modules/auth/rate-limit");
 });
 
@@ -198,48 +192,6 @@ describe("invitation preview (route)", () => {
 
   it("GET without a token is a validation error", async () => {
     const res = await previewRoute.GET!(new Request("http://test/api/v1/invitations/preview"));
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe("VALIDATION_FAILED");
-  });
-});
-
-describe("invite propagation through registration", () => {
-  it("service: the completion link carries the invite when one is supplied", async () => {
-    await auth.requestRegistration("new@example.com", { inviteToken: "invite-tok-1" });
-    const body = await latestOutboxBody("new@example.com");
-    expect(body).toContain("/register/complete?token=");
-    expect(body).toContain("&invite=invite-tok-1");
-  });
-
-  it("service: no invite parameter is added when none is supplied", async () => {
-    await auth.requestRegistration("plain@example.com");
-    const body = await latestOutboxBody("plain@example.com");
-    expect(body).toContain("/register/complete?token=");
-    expect(body).not.toContain("invite=");
-  });
-
-  it("route: POST with invite_token embeds it in the emailed completion link", async () => {
-    const res = await registerRequestRoute.POST!(
-      new Request("http://test/api/v1/auth/register/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: "via-route@example.com", invite_token: "route-tok-9" }),
-      }),
-    );
-    expect(res.status).toBe(200);
-    const body = await latestOutboxBody("via-route@example.com");
-    expect(body).toContain("&invite=route-tok-9");
-  });
-
-  it("route: an over-long invite_token is rejected as a validation error", async () => {
-    const res = await registerRequestRoute.POST!(
-      new Request("http://test/api/v1/auth/register/request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: "long@example.com", invite_token: "x".repeat(513) }),
-      }),
-    );
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("VALIDATION_FAILED");

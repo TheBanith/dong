@@ -1,11 +1,11 @@
 /**
- * Client-side carry for a pending group invitation across the register /
- * login detour, in the SAME browser (seamless invite flow).
+ * Client-side carry for a pending group invitation across the auth
+ * detour, in the SAME browser (seamless invite flow).
  *
- * The preferred path is server-side: when registration starts from the
- * invite, the token is embedded in the registration email's completion
- * link and comes back as a page parameter. This localStorage copy is the
- * fallback for flows where the link parameter is absent (e.g. the user
+ * The primary carries are URL parameters: the invite doors link into
+ * the unified auth entry with ?invite= (and the login door adds a
+ * `next` back to /accept-invite). This localStorage copy is the
+ * fallback for flows where the parameter is absent (e.g. the user
  * wandered to /login on their own). Entries older than the invitation
  * TTL (7 days, GRP-4) are ignored, and the entry is cleared as soon as
  * it has been used or the invitation has been accepted.

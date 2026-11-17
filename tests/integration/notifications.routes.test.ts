@@ -36,8 +36,7 @@ interface RouteModule {
 
 const PASSWORD = "sup3r-secret-pw";
 
-let registerRequest: RouteModule;
-let registerComplete: RouteModule;
+let registerRoute: RouteModule;
 let notificationsRoute: RouteModule;
 let readRoute: RouteModule;
 let preferencesRoute: RouteModule;
@@ -81,21 +80,17 @@ async function registerAndGetCookie(
   displayName: string,
 ): Promise<{ cookie: string; userId: string }> {
   const ip = `203.0.113.${emailCounter}`;
-  await registerRequest.POST!(
-    jsonRequest("http://test/api/v1/auth/register/request", "POST", { email }, undefined, {
-      "x-forwarded-for": ip,
-    }),
-  );
-  const { rows } = await testPool.query<{ text_body: string }>(
-    "SELECT text_body FROM email_outbox WHERE lower(to_email) = $1 ORDER BY created_at DESC LIMIT 1",
-    [email.toLowerCase()],
-  );
-  const token = tokenFromOutboxBody(rows[0].text_body);
-  const res = await registerComplete.POST!(
-    jsonRequest("http://test/api/v1/auth/register/complete", "POST", {
-      token,
+  // Router auth (DEC-2026-11-18-A): one immediate register call — the
+  // old request → outbox-token → complete round-trip is retired. The
+  // distinct source IP per registration stays (register is rate limited
+  // per IP, 3/hour; each fixture user is a different person).
+  const res = await registerRoute.POST!(
+    jsonRequest("http://test/api/v1/auth/register", "POST", {
+      email,
       display_name: displayName,
       password: PASSWORD,
+    }, undefined, {
+      "x-forwarded-for": ip,
     }),
   );
   expect(res.status).toBe(201);
@@ -180,8 +175,7 @@ function currentJalali(): { year: number; month: number } {
 
 beforeAll(async () => {
   await ensureTestMigrations();
-  registerRequest = await import("@/app/api/v1/auth/register/request/route");
-  registerComplete = await import("@/app/api/v1/auth/register/complete/route");
+  registerRoute = await import("@/app/api/v1/auth/register/route");
   notificationsRoute = await import("@/app/api/v1/notifications/route");
   readRoute = await import("@/app/api/v1/notifications/read/route");
   preferencesRoute = await import("@/app/api/v1/notification-preferences/route");

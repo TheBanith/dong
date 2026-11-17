@@ -31,8 +31,7 @@ interface RouteModule {
   DELETE?(req: Request, ...rest: unknown[]): Promise<Response>;
 }
 
-let registerRequest: RouteModule;
-let registerComplete: RouteModule;
+let registerRoute: RouteModule;
 let groupsRoute: RouteModule;
 let membersRoute: RouteModule;
 let acceptRoute: RouteModule;
@@ -62,17 +61,11 @@ function jsonRequest(
 }
 
 async function registerAndGetCookie(email: string, displayName: string): Promise<string> {
-  await registerRequest.POST!(
-    jsonRequest("http://test/api/v1/auth/register/request", "POST", { email }),
-  );
-  const { rows } = await testPool.query<{ text_body: string }>(
-    "SELECT text_body FROM email_outbox WHERE lower(to_email) = $1 ORDER BY created_at DESC LIMIT 1",
-    [email.toLowerCase()],
-  );
-  const token = tokenFromOutboxBody(rows[0].text_body);
-  const res = await registerComplete.POST!(
-    jsonRequest("http://test/api/v1/auth/register/complete", "POST", {
-      token,
+  // Router auth (DEC-2026-11-18-A): one immediate register call — the
+  // old request → outbox-token → complete round-trip is retired.
+  const res = await registerRoute.POST!(
+    jsonRequest("http://test/api/v1/auth/register", "POST", {
+      email,
       display_name: displayName,
       password: "sup3r-secret-pw",
     }),
@@ -166,8 +159,7 @@ function expenseBody(fx: HttpFixture, total = 100000) {
 
 beforeAll(async () => {
   await ensureTestMigrations();
-  registerRequest = await import("@/app/api/v1/auth/register/request/route");
-  registerComplete = await import("@/app/api/v1/auth/register/complete/route");
+  registerRoute = await import("@/app/api/v1/auth/register/route");
   groupsRoute = await import("@/app/api/v1/groups/route");
   membersRoute = await import("@/app/api/v1/groups/[id]/members/route");
   acceptRoute = await import("@/app/api/v1/invitations/accept/route");

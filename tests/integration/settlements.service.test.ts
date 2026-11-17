@@ -57,14 +57,9 @@ const appPool = new Pool({ connectionString: APP_TEST_DATABASE_URL });
 const PASSWORD = "sup3r-secret-pw";
 
 async function registerUser(email: string, displayName: string): Promise<{ userId: string }> {
-  await auth.requestRegistration(email);
-  const { rows } = await testPool.query<{ text_body: string }>(
-    "SELECT text_body FROM email_outbox WHERE lower(to_email) = $1 ORDER BY created_at DESC LIMIT 1",
-    [email.toLowerCase()],
-  );
-  expect(rows).toHaveLength(1);
-  const raw = tokenFromOutboxBody(rows[0].text_body);
-  const { user } = await auth.completeRegistration({ token: raw, displayName, password: PASSWORD });
+  // Router auth (DEC-2026-11-18-A): registration is immediate — no
+  // email round-trip — so fixtures register through the service at once.
+  const { user } = await auth.registerUser({ email, displayName, password: PASSWORD });
   return { userId: user.id };
 }
 

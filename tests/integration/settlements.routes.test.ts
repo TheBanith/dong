@@ -18,7 +18,6 @@ process.env.APP_BASE_URL = "http://localhost:3000";
 import {
   ensureTestMigrations,
   testPool,
-  tokenFromOutboxBody,
   truncateAuthTables,
   truncateExpenseTables,
   truncateGroupTables,
@@ -32,8 +31,7 @@ interface RouteModule {
 
 const PASSWORD = "sup3r-secret-pw";
 
-let registerRequest: RouteModule;
-let registerComplete: RouteModule;
+let registerRoute: RouteModule;
 let groupsRoute: RouteModule;
 let membersRoute: RouteModule;
 let settlementsRoute: RouteModule;
@@ -62,7 +60,7 @@ function jsonRequest(
 const params = <T extends Record<string, string>>(p: T) => ({ params: Promise.resolve(p) });
 
 let emailCounter = 0;
-/** Unique email per call — the register-link rate limit is 1/min/email. */
+/** Unique email per call — every fixture registration is a distinct account. */
 function uniqueEmail(prefix: string): string {
   emailCounter += 1;
   return `${prefix}-${emailCounter}@set.example`;
@@ -70,24 +68,18 @@ function uniqueEmail(prefix: string): string {
 
 async function registerAndGetCookie(email: string, displayName: string): Promise<string> {
   // A distinct source IP per registration: the register route is rate
-  // limited per IP (3/hour) and per email (1/min) — each fixture user is
-  // a different person, so they arrive from different IPs.
+  // limited per IP (3/hour) — each fixture user is a different person,
+  // so they arrive from different IPs.
   const ip = `203.0.113.${emailCounter}`;
-  await registerRequest.POST!(
-    jsonRequest("http://test/api/v1/auth/register/request", "POST", { email }, undefined, {
-      "x-forwarded-for": ip,
-    }),
-  );
-  const { rows } = await testPool.query<{ text_body: string }>(
-    "SELECT text_body FROM email_outbox WHERE lower(to_email) = $1 ORDER BY created_at DESC LIMIT 1",
-    [email.toLowerCase()],
-  );
-  const token = tokenFromOutboxBody(rows[0].text_body);
-  const res = await registerComplete.POST!(
-    jsonRequest("http://test/api/v1/auth/register/complete", "POST", {
-      token,
+  // Router auth (DEC-2026-11-18-A): one immediate register call — the
+  // old request → outbox-token → complete round-trip is retired.
+  const res = await registerRoute.POST!(
+    jsonRequest("http://test/api/v1/auth/register", "POST", {
+      email,
       display_name: displayName,
       password: PASSWORD,
+    }, undefined, {
+      "x-forwarded-for": ip,
     }),
   );
   expect(res.status).toBe(201);
@@ -128,8 +120,7 @@ async function buildHttpFixture(): Promise<HttpFixture> {
 
 beforeAll(async () => {
   await ensureTestMigrations();
-  registerRequest = await import("@/app/api/v1/auth/register/request/route");
-  registerComplete = await import("@/app/api/v1/auth/register/complete/route");
+  registerRoute = await import("@/app/api/v1/auth/register/route");
   groupsRoute = await import("@/app/api/v1/groups/route");
   membersRoute = await import("@/app/api/v1/groups/[id]/members/route");
   settlementsRoute = await import("@/app/api/v1/groups/[id]/settlements/route");

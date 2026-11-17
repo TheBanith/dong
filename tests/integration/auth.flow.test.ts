@@ -45,18 +45,9 @@ let rateLimit: RateLimit;
 const PASSWORD = "sup3r-secret-pw";
 
 async function registerUser(email: string, displayName = "کاربر تست"): Promise<{ userId: string }> {
-  await service.requestRegistration(email);
-  const { rows } = await testPool.query<{ text_body: string }>(
-    "SELECT text_body FROM email_outbox WHERE lower(to_email) = $1 ORDER BY created_at DESC LIMIT 1",
-    [email.toLowerCase()],
-  );
-  expect(rows).toHaveLength(1);
-  const raw = tokenFromOutboxBody(rows[0].text_body);
-  const { user } = await service.completeRegistration({
-    token: raw,
-    displayName,
-    password: PASSWORD,
-  });
+  // Router auth (DEC-2026-11-18-A): registration is immediate — no
+  // email round-trip — so fixtures register through the service at once.
+  const { user } = await service.registerUser({ email, displayName, password: PASSWORD });
   return { userId: user.id };
 }
 
@@ -82,29 +73,30 @@ afterAll(async () => {
   await testPool.end();
 });
 
-describe("register → outbox → complete → login → me → logout", () => {
-  it("runs the full flow; outbox email carries a link and never a password", async () => {
-    await service.requestRegistration("Flow@Example.com");
-
-    const { rows: outboxRows } = await testPool.query<{
-      to_email: string;
-      subject: string;
-      text_body: string;
-      status: string;
-    }>("SELECT to_email, subject, text_body, status FROM email_outbox");
-    expect(outboxRows).toHaveLength(1);
-    expect(outboxRows[0].to_email).toBe("flow@example.com");
-    expect(outboxRows[0].status).toBe("PENDING");
-    expect(outboxRows[0].text_body).toContain("/register/complete?token=");
-    expect(outboxRows[0].text_body).not.toContain(PASSWORD);
-
-    const raw = tokenFromOutboxBody(outboxRows[0].text_body);
-    const { user, session } = await service.completeRegistration({
-      token: raw,
+describe("register → login → me → logout", () => {
+  it("registers immediately with a session; no email is sent and the email stays unverified", async () => {
+    const { user, session } = await service.registerUser({
+      email: "Flow@Example.com",
       displayName: "فلو تست",
       password: PASSWORD,
     });
     expect(user.email).toBe("flow@example.com");
+
+    // Router auth (DEC-2026-11-18-A) sends NO verification email and
+    // issues NO one-time token: outbox and auth_tokens stay empty, the
+    // account email is unverified by design, and the password is stored
+    // only as an Argon2id hash.
+    const { rows: outboxRows } = await testPool.query("SELECT count(*)::int AS n FROM email_outbox");
+    expect(outboxRows[0].n).toBe(0);
+    const { rows: tokenRows } = await testPool.query("SELECT count(*)::int AS n FROM auth_tokens");
+    expect(tokenRows[0].n).toBe(0);
+    const { rows: userRows } = await testPool.query<{
+      email_verified_at: Date | null;
+      password_hash: string;
+    }>("SELECT email_verified_at, password_hash FROM users WHERE id = $1", [user.id]);
+    expect(userRows[0].email_verified_at).toBeNull();
+    expect(userRows[0].password_hash).toContain("$argon2id$");
+    expect(userRows[0].password_hash).not.toContain(PASSWORD);
 
     // Session resolves, /me works through the RLS-scoped app role.
     const resolved = await sessions.resolveSession(session.rawToken);
@@ -112,7 +104,7 @@ describe("register → outbox → complete → login → me → logout", () => {
     const me = await service.getMe(user.id);
     expect(me.display_name).toBe("فلو تست");
 
-    // The DB never stores raw tokens (sessions or auth tokens).
+    // The DB never stores the raw session token.
     const { rows: sessionRows } = await testPool.query<{ token_hash: string }>(
       "SELECT token_hash FROM sessions",
     );
@@ -133,15 +125,23 @@ describe("register → outbox → complete → login → me → logout", () => {
   });
 });
 
-describe("anti-enumeration (T1.9 in brief / api-spec)", () => {
-  it("register/request for an existing email sends nothing and changes nothing observable", async () => {
-    await registerUser("taken@example.com");
-    const before = await testPool.query("SELECT count(*)::int AS n FROM email_outbox");
-    await service.requestRegistration("taken@example.com");
-    const after = await testPool.query("SELECT count(*)::int AS n FROM email_outbox");
-    expect(after.rows[0].n).toBe(before.rows[0].n);
+describe("router auth: lookup + duplicate registration (DEC-2026-11-18-A)", () => {
+  it("lookup reports existence before and after registration (case-insensitive)", async () => {
+    await expect(service.lookupEmail("router@example.com")).resolves.toEqual({ exists: false });
+    await registerUser("Router@Example.com");
+    await expect(service.lookupEmail("router@example.com")).resolves.toEqual({ exists: true });
+    await expect(service.lookupEmail("ROUTER@EXAMPLE.COM")).resolves.toEqual({ exists: true });
   });
 
+  it("registering an existing email is EMAIL_TAKEN 409 (case-insensitive)", async () => {
+    await registerUser("taken@example.com");
+    await expect(
+      service.registerUser({ email: "TAKEN@example.com", displayName: "دوم", password: PASSWORD }),
+    ).rejects.toMatchObject({ code: "EMAIL_TAKEN", status: 409 });
+  });
+});
+
+describe("anti-enumeration (password reset — registration is open by design now)", () => {
   it("password/forgot for an unknown email creates no outbox row", async () => {
     await service.requestPasswordReset("ghost@example.com");
     const { rows } = await testPool.query("SELECT count(*)::int AS n FROM email_outbox");
@@ -150,7 +150,7 @@ describe("anti-enumeration (T1.9 in brief / api-spec)", () => {
 });
 
 describe("one-time token semantics", () => {
-  it("rejects an expired registration token with TOKEN_EXPIRED", async () => {
+  it("rejects an expired REGISTER token with TOKEN_EXPIRED", async () => {
     const clock = new FixedClock(new Date("2026-11-16T00:00:00Z"));
     const issued = await tokens.issueToken({
       purpose: "REGISTER",
@@ -163,7 +163,10 @@ describe("one-time token semantics", () => {
     });
   });
 
-  it("registration link lives exactly 30 minutes (DEC-2026-11-16-C)", async () => {
+  // The REGISTER TTL was set by DEC-2026-11-16-C for the email-link
+  // registration flow; that flow is retired (DEC-2026-11-18-A) but the
+  // token service keeps the purpose and its TTL, so it stays pinned.
+  it("REGISTER tokens live exactly 30 minutes (token-service TTL)", async () => {
     const clock = new FixedClock(new Date("2026-11-16T00:00:00Z"));
     const fresh = await tokens.issueToken({
       purpose: "REGISTER",
@@ -258,7 +261,10 @@ describe("logout-all (AUTH-4)", () => {
 
 describe("email outbox worker processing", () => {
   it("sends pending rows via the adapter and marks them SENT", async () => {
-    await service.requestRegistration("worker@example.com");
+    // Registration no longer emails (DEC-2026-11-18-A); a password-reset
+    // request is the remaining auth flow that seeds the outbox.
+    await registerUser("worker@example.com");
+    await service.requestPasswordReset("worker@example.com");
     const fake = new FakeEmailAdapter();
     const result = await outbox.processOutboxBatch({ adapter: fake, db: testPool });
     expect(result).toMatchObject({ claimed: 1, sent: 1, failed: 0, dead: 0 });
@@ -272,7 +278,8 @@ describe("email outbox worker processing", () => {
   });
 
   it("retries with backoff and marks DEAD after 5 attempts", async () => {
-    await service.requestRegistration("fail@example.com");
+    await registerUser("fail@example.com");
+    await service.requestPasswordReset("fail@example.com");
     const failing = {
       send: async () => {
         throw new Error("provider down");
@@ -330,7 +337,8 @@ describe("RLS groundwork (ADR-007)", () => {
   });
 
   it("app role has no access to email_outbox at all", async () => {
-    await service.requestRegistration("rls-outbox@example.com");
+    await registerUser("rls-outbox@example.com");
+    await service.requestPasswordReset("rls-outbox@example.com");
     const client = await dbModule.appPool.connect();
     try {
       await expect(client.query("SELECT id FROM email_outbox")).rejects.toThrow(

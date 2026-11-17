@@ -8,14 +8,6 @@ import type { EmailMessage } from "./index";
  * Passwords are NEVER included in email (constitution P10) — only
  * one-time links.
  */
-export function registrationEmail(to: string, link: string): EmailMessage {
-  return {
-    to,
-    subject: t("email.register.subject"),
-    text: t("email.register.body").replace("{link}", link),
-  };
-}
-
 export function groupInvitationEmail(to: string, groupName: string, link: string): EmailMessage {
   return {
     to,

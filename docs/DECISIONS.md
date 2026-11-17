@@ -162,3 +162,15 @@ Visual identity «کاشی» (Tilework) chosen by Hadi on 2026-11-17, from the t
 **وضعیت:** تأییدشده توسط Hadi — ۲۰۲۶-۱۱-۱۷
 
 دروازهٔ مالی قانون اساسی (P8) پاس شد: فازهای ۳ تا ۶ کامل‌اند و همهٔ تست‌های مالی (از جمله Property-Based) سبز هستند — شواهد در چک‌لیست دروازهٔ `PHASE5-REPORT.md` (پوشش ۱۰۰٪ ماژول مالی، ۱۴۵ تست در دامنهٔ مالی، همهٔ مثال‌های طلایی قواعد مالی بازتولیدشده). با این تأیید، فاز ۷ (هزینهٔ آیتمی، فیچر 006) مجاز است. دو ملاحظهٔ بازِ غیرمسدودکننده در گزارش ثبت شده‌اند: Testcontainers به‌علت نبود Docker روی VM اجرا نشده (همان تست‌ها روی PostgreSQL واقعی محلی اجرا شده‌اند) و سناریوهای E2E پلی‌ورایت ۶–۷ هنوز پیاده نشده‌اند.
+
+## DEC-2026-11-18-A — Router auth: one email entry, immediate registration, no verification email
+
+**Status:** Hadi's decision — 2026-11-18
+
+Auth entry is a single router: the user enters their email; if an account with that email exists they continue to password login, and if not they go to create-account (display name + password) and the account is created IMMEDIATELY with a session — no verification email is sent at all. Endpoints: `POST /api/v1/auth/lookup` → `{exists}`, `POST /api/v1/auth/register` → user + session cookie (201; duplicate email → 409 `EMAIL_TAKEN`).
+
+The two-step email-link registration (`register/request` → emailed link → `register/complete`) is retired, and with it the registration email template and the invite-token embedding in the completion link built for the seamless invite flow. DEC-2026-11-16-C (30-minute registration link) is superseded for registration; password reset keeps its 1-hour emailed link and membership invitations keep 7 days, both unchanged. The one-time token service itself stays (reset + invitations use it).
+
+Hadi was told and accepted the trade-offs: the lookup reveals whether an email has an account (email-existence is public by design), and account emails are unverified (`users.email_verified_at` stays NULL for new accounts) — password reset by email remains the recovery path. Both new endpoints are rate-limited per IP (lookup comparable to login; register like the old register limit).
+
+Invite integration: the accept page's logged-out doors route into the unified entry with the invited email pre-filled and the invite carried by the `?invite=` parameter / `next` return / pending-invite fallback (the deleted email-link carry is gone); after login OR registration the user returns to `/accept-invite?token=…`, which auto-joins as before.

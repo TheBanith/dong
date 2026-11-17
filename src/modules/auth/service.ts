@@ -1,5 +1,5 @@
 import { systemClock, type Clock } from "@/adapters/clock";
-import { passwordResetEmail, registrationEmail } from "@/adapters/email/templates";
+import { passwordResetEmail } from "@/adapters/email/templates";
 import { pool } from "@/db";
 import { withPrivilegedTransaction, withUserTransaction } from "@/db/transactions";
 import { t } from "@/i18n";
@@ -61,65 +61,56 @@ async function findUserByEmail(email: string): Promise<UserRow | null> {
 }
 
 /**
- * POST /auth/register/request — ALWAYS succeeds identically (anti-enumeration,
- * api-spec). Only sends a link when no account exists for the email yet.
- * Token + outbox row are written in one transaction (ADR-002).
+ * POST /auth/lookup — the router-auth entry point (DEC-2026-11-18-A):
+ * reports whether an account exists for the email, so the UI can route
+ * to login (exists) or create-account (not). Email-existence is public
+ * BY DESIGN under that decision — the old anti-enumeration registration
+ * behaviour was retired with the email-link flow.
  */
-export async function requestRegistration(
-  emailRaw: string,
-  opts: { inviteToken?: string | null } = {},
-  clock: Clock = systemClock,
-): Promise<void> {
-  const email = normalizeEmail(emailRaw);
-  const existing = await findUserByEmail(email);
-  if (existing) {
-    logger.info("registration requested for existing email; no link sent");
-    return;
-  }
-  await withPrivilegedTransaction(async (client) => {
-    const issued = await issueToken({ purpose: "REGISTER", email, clock, client });
-    // Seamless invite flow: a pending invitation is appended to the
-    // completion link, so finishing registration can hand the browser
-    // straight back to /accept-invite. The response stays identical
-    // either way (anti-enumeration is unaffected).
-    const inviteSuffix = opts.inviteToken
-      ? `&invite=${encodeURIComponent(opts.inviteToken)}`
-      : "";
-    const link = `${appBaseUrl()}/register/complete?token=${encodeURIComponent(issued.raw)}${inviteSuffix}`;
-    await enqueueEmail(client, registrationEmail(email, link));
-  });
-  logger.info("registration link queued");
+export async function lookupEmail(emailRaw: string): Promise<{ exists: boolean }> {
+  const user = await findUserByEmail(emailRaw);
+  return { exists: user !== null };
 }
 
 /**
- * POST /auth/register/complete — consumes the registration token, creates the
- * account (email proven by the link, so it is verified at creation) and
- * starts a session.
+ * POST /auth/register — immediate registration (DEC-2026-11-18-A): the
+ * account is created at once and a session starts; NO verification
+ * email is sent, so `email_verified_at` stays NULL. An existing email
+ * is a 409 EMAIL_TAKEN, which the UI maps to the login step.
  */
-export async function completeRegistration(
-  input: { token: string; displayName: string; password: string },
+export async function registerUser(
+  input: { email: string; displayName: string; password: string },
   meta: { userAgent?: string | null; ipAddress?: string | null } = {},
   clock: Clock = systemClock,
 ): Promise<{ user: PublicUser; session: CreatedSession }> {
-  const consumed = await consumeToken(input.token, "REGISTER", clock);
-  const email = consumed.email;
-  if (!email) throw new ApiError("TOKEN_INVALID", t("errors.tokenInvalid"), 400);
-
+  const email = normalizeEmail(input.email);
   const existing = await findUserByEmail(email);
   if (existing) throw new ApiError("EMAIL_TAKEN", t("errors.emailTaken"), 409);
 
   const passwordHash = await hashPassword(input.password);
-  const { rows } = await pool.query<{
-    id: string;
-    email: string;
-    display_name: string;
-    created_at: Date;
-  }>(
-    `INSERT INTO users (email, password_hash, display_name, email_verified_at)
-     VALUES ($1, $2, $3, $4) RETURNING id, email, display_name, created_at`,
-    [normalizeEmail(email), passwordHash, input.displayName, clock.now()],
-  );
-  const user = toPublicUser(rows[0]);
+  let row: { id: string; email: string; display_name: string; created_at: Date };
+  try {
+    const { rows } = await pool.query<{
+      id: string;
+      email: string;
+      display_name: string;
+      created_at: Date;
+    }>(
+      `INSERT INTO users (email, password_hash, display_name)
+       VALUES ($1, $2, $3) RETURNING id, email, display_name, created_at`,
+      [email, passwordHash, input.displayName],
+    );
+    row = rows[0];
+  } catch (err) {
+    // Defence in depth (P5): the unique index on lower(email) turns a
+    // lost registration race into the same EMAIL_TAKEN the pre-check
+    // would have produced.
+    if ((err as { code?: string }).code === "23505") {
+      throw new ApiError("EMAIL_TAKEN", t("errors.emailTaken"), 409);
+    }
+    throw err;
+  }
+  const user = toPublicUser(row);
   const session = await createSession(user.id, meta, clock);
   logger.info("registration completed", { user_id: user.id });
   return { user, session };

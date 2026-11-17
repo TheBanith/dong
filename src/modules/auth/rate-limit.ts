@@ -55,6 +55,9 @@ export const rateLimiter = new FixedWindowRateLimiter();
 /** Limits (Phase 1 brief + api-spec §Rate Limit → 429 RATE_LIMITED). */
 export const RATE_LIMITS = {
   loginPerIp: { limit: 5, windowMs: 60 * 1000 },
+  // Router auth (DEC-2026-11-18-A): the lookup reveals email-existence
+  // by design, so it is throttled like login to blunt bulk probing.
+  lookupPerIp: { limit: 5, windowMs: 60 * 1000 },
   registerPerIp: { limit: 3, windowMs: 60 * 60 * 1000 },
   linkPerEmail: { limit: 1, windowMs: 60 * 1000 },
   forgotPerIp: { limit: 3, windowMs: 60 * 60 * 1000 },

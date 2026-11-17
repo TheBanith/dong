@@ -34,8 +34,9 @@ type Phase =
  *    both carrying the invitation through the auth detour;
  *  · logged in → the invitation is accepted automatically, no click.
  * The old dead end ("log in, then click the email link again") is gone:
- * the token is carried by the registration email link itself, by the
- * login `next` parameter, and by a browser-side fallback (pending-invite).
+ * the token is carried into the unified auth entry (?invite=), back via
+ * the login `next` parameter, and by a browser-side fallback
+ * (pending-invite).
  */
 export default function AcceptInviteForm({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });

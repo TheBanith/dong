@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 import type { FullConfig } from "@playwright/test";
 
-import { E2E_DATABASE_URL, ensureE2eDatabase, latestOutboxToken, truncateAll } from "./db";
+import { E2E_DATABASE_URL, ensureE2eDatabase, truncateAll } from "./db";
 
 const execFileAsync = promisify(execFile);
 
@@ -14,17 +14,17 @@ const execFileAsync = promisify(execFile);
  *  1. Creates the dedicated `dong_e2e` database and applies ALL migrations
  *     via the project's migration CLI (scripts/migrate-all.ts).
  *  2. Registers the two shared users (A = owner, B = member) through the
- *     REAL HTTP API — register/request, token read from the email outbox,
- *     register/complete, login — and stores their session cookies as
- *     Playwright storageState files for the specs.
+ *     REAL HTTP API — POST /auth/register (immediate registration,
+ *     DEC-2026-11-18-A) returns a session cookie directly — and stores
+ *     the cookies as Playwright storageState files for the specs.
  *
  * Registering via the API (not SQL) keeps the seeded users honest: they
- * pass through Argon2id hashing, token hashing and the session service
- * exactly like UI-registered users. The register→login UI flow itself is
- * exercised separately by scenario 1 in dong.spec.ts (user C).
+ * pass through Argon2id hashing and the session service exactly like
+ * UI-registered users. The register/login UI flow itself is exercised
+ * separately by scenario 1 in dong.spec.ts (user C).
  *
- * Rate limits (AUTH-5) shape this design: register/request allows 3/hour
- * per IP and login 5/min per IP against one server process, so the whole
+ * Rate limits (AUTH-5) shape this design: register allows 3/hour per IP
+ * and login 5/min per IP against one server process, so the whole
  * suite reuses these two sessions instead of logging in per test.
  */
 // Playwright loads this file as CJS (no import.meta): resolve from the
@@ -41,30 +41,22 @@ async function registerAndLogin(
   baseURL: string,
   user: { email: string; displayName: string; password: string },
 ): Promise<string> {
-  const request = await fetch(`${baseURL}/api/v1/auth/register/request`, {
+  // Immediate registration (DEC-2026-11-18-A): one call creates the
+  // account AND returns the session cookie — no email round-trip, no
+  // separate login needed for seeding.
+  const register = await fetch(`${baseURL}/api/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: user.email }),
+    body: JSON.stringify({
+      email: user.email,
+      display_name: user.displayName,
+      password: user.password,
+    }),
   });
-  if (!request.ok) throw new Error(`register/request for ${user.email}: HTTP ${request.status}`);
-
-  const token = await latestOutboxToken(user.email);
-  const complete = await fetch(`${baseURL}/api/v1/auth/register/complete`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token, display_name: user.displayName, password: user.password }),
-  });
-  if (!complete.ok) throw new Error(`register/complete for ${user.email}: HTTP ${complete.status}`);
-
-  const login = await fetch(`${baseURL}/api/v1/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: user.email, password: user.password }),
-  });
-  if (!login.ok) throw new Error(`login for ${user.email}: HTTP ${login.status}`);
-  const setCookie = login.headers.get("set-cookie") ?? "";
+  if (!register.ok) throw new Error(`register for ${user.email}: HTTP ${register.status}`);
+  const setCookie = register.headers.get("set-cookie") ?? "";
   const match = /dong_session=([^;]+)/.exec(setCookie);
-  if (!match) throw new Error(`login for ${user.email}: no session cookie`);
+  if (!match) throw new Error(`register for ${user.email}: no session cookie`);
   return match[1];
 }
 

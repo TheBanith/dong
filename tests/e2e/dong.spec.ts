@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-import { latestOutboxLinkPath, latestOutboxToken } from "./db";
+import { latestOutboxToken } from "./db";
 import { USER_B } from "./global-setup";
 
 /**
@@ -21,7 +21,7 @@ import { USER_B } from "./global-setup";
  * suggestions · 8 receipt scan — SKIPPED (Phase 8 deferred, DEC-2026-11-16-A)
  * · 9 notifications + CSV export · 10 Persian digits, Jalali reports,
  * amount-cap error without the cap value · 11 seamless invite flow
- * (logged-out landing, register carry-through + auto-join, login `next`
+ * (logged-out landing, inline create-account + auto-join, login `next`
  * return + already-member state).
  */
 // Playwright loads specs as CJS (no import.meta): resolve from repo root.
@@ -54,17 +54,16 @@ test.afterAll(async () => {
   await ctxB?.close();
 });
 
-test("scenario 1: register via link, set password, login, logout-all", async ({ browser }) => {
+test("scenario 1: register via the email router, login, logout-all", async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   try {
+    // Router auth (DEC-2026-11-18-A): email first; a NEW email routes
+    // to create-account (name + password) and the account is created
+    // immediately — no verification email, no completion link.
     await page.goto("/register");
     await page.getByLabel("ایمیل").fill("c@e2e.test");
-    await page.getByRole("button", { name: "ارسال لینک ثبت‌نام" }).click();
-    await expect(page.getByText("صندوق ورودی را بررسی کنید")).toBeVisible();
-
-    const token = await latestOutboxToken("c@e2e.test");
-    await page.goto(`/register/complete?token=${token}`);
+    await page.getByRole("button", { name: "ادامه" }).click();
     await page.getByLabel("نام نمایشی").fill("کاربر ج");
     await page.getByLabel("رمز عبور").fill("e2e-password-c1");
     await page.getByRole("button", { name: "ساخت حساب" }).click();
@@ -75,7 +74,9 @@ test("scenario 1: register via link, set password, login, logout-all", async ({ 
     await page.getByRole("button", { name: "خروج از همهٔ دستگاه‌ها" }).click();
     await expect(page).toHaveURL(/\/login$/);
 
+    // An EXISTING email routes to the password step instead.
     await page.getByLabel("ایمیل").fill("c@e2e.test");
+    await page.getByRole("button", { name: "ادامه" }).click();
     await page.getByLabel("رمز عبور").fill("e2e-password-c1");
     await page.getByRole("button", { name: "ورود", exact: true }).click();
     await expect(page).toHaveURL(/\/app$/);
@@ -393,7 +394,7 @@ test("scenario 10: Persian-digit input, Jalali month names, amount cap error hid
   await expect(monthSelect.locator("option", { hasText: "اسفند" })).toHaveCount(1);
 });
 
-test("scenario 11: seamless invite — logged-out landing, register carry-through + auto-join, login next + already-member", async ({
+test("scenario 11: seamless invite — logged-out landing, inline create-account + auto-join, login next + already-member", async ({
   browser,
 }) => {
   // The owner adds two more guests and invites both.
@@ -412,10 +413,10 @@ test("scenario 11: seamless invite — logged-out landing, register carry-throug
     await expect(pageA.getByText("دعوت ارسال شد.").first()).toBeVisible();
   }
 
-  // — Part 1: a brand-new invitee registers from the invite and is
-  // auto-joined. The context carries its own x-forwarded-for so the
-  // register/request rate limit (3/hour/IP) gets a fresh bucket instead
-  // of colliding with the suite's seeded users.
+  // — Part 1: a brand-new invitee creates an account from the invite
+  // and is auto-joined. The context carries its own x-forwarded-for so
+  // the register rate limit (3/hour/IP) gets a fresh bucket instead of
+  // colliding with the suite's seeded users.
   const inviteTokenD = await latestOutboxToken("d@e2e.test");
   const ctxD = await browser.newContext({
     extraHTTPHeaders: { "x-forwarded-for": "10.11.0.1" },
@@ -431,22 +432,17 @@ test("scenario 11: seamless invite — logged-out landing, register carry-throug
     await expect(pageD.getByRole("link", { name: "حساب دارم — ورود" })).toBeVisible();
     await pageD.getByRole("link", { name: "ساخت حساب و پیوستن" }).click();
     await expect(pageD).toHaveURL(/\/register\?invite=/);
-    // The invited email arrives pre-filled (editable, not locked).
-    await expect(pageD.getByLabel("ایمیل")).toHaveValue("d@e2e.test");
-    await pageD.getByRole("button", { name: "ارسال لینک ثبت‌نام" }).click();
-    await expect(pageD.getByText("صندوق ورودی را بررسی کنید")).toBeVisible();
-
-    // The completion link in the registration email carries the invite
-    // (server-side carry), so it survives the email round-trip.
-    const completePath = await latestOutboxLinkPath("d@e2e.test", "/register/complete");
-    expect(completePath).toContain("invite=");
-    await pageD.goto(completePath);
+    // Router auth (DEC-2026-11-18-A): the pre-filled invited email is
+    // looked up on arrival, and a NEW email lands directly on the
+    // create-account step — the email summary shows the invited
+    // address, and there is NO verification email or completion link.
+    await expect(pageD.getByText("d@e2e.test")).toBeVisible();
     await pageD.getByLabel("نام نمایشی").fill("کاربر د");
     await pageD.getByLabel("رمز عبور").fill("e2e-password-d1");
     await pageD.getByRole("button", { name: "ساخت حساب" }).click();
 
-    // Finishing registration hands straight back to the invite, which
-    // auto-joins; one more click lands inside the group.
+    // Registering hands straight back to the invite, which auto-joins;
+    // one more click lands inside the group.
     await expect(pageD).toHaveURL(/\/accept-invite\?token=/);
     await expect(pageD.getByText("عضو گروه شدید")).toBeVisible();
     await pageD.getByRole("link", { name: /ورود به گروه/ }).click();
@@ -456,9 +452,10 @@ test("scenario 11: seamless invite — logged-out landing, register carry-throug
     await ctxD.close();
   }
 
-  // — Part 2: an existing user takes the login door; login returns to
-  // the invite via `next`, and auto-accept reports the existing
-  // membership (user B is already in the group via «مهمان یک»).
+  // — Part 2: an existing user takes the login door; the router sends
+  // their (existing) email to the password step, login returns to the
+  // invite via `next`, and auto-accept reports the existing membership
+  // (user B is already in the group via «مهمان یک»).
   const inviteTokenE = await latestOutboxToken("e@e2e.test");
   const ctxE = await browser.newContext();
   const pageE = await ctxE.newPage();
@@ -470,6 +467,7 @@ test("scenario 11: seamless invite — logged-out landing, register carry-throug
     await pageE.getByRole("link", { name: "حساب دارم — ورود" }).click();
     await expect(pageE).toHaveURL(/\/login\?next=/);
     await pageE.getByLabel("ایمیل").fill(USER_B.email);
+    await pageE.getByRole("button", { name: "ادامه" }).click();
     await pageE.getByLabel("رمز عبور").fill(USER_B.password);
     await pageE.getByRole("button", { name: "ورود", exact: true }).click();
     await expect(pageE).toHaveURL(/\/accept-invite\?token=/);

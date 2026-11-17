@@ -15,8 +15,8 @@
 ## Auth
 | Method | Path | توضیح |
 |---|---|---|
-| POST | `/auth/register/request` | ارسال لینک ثبت‌نام به ایمیل (پاسخ همیشه یکسان) |
-| POST | `/auth/register/complete` | `token`, `display_name`, `password` |
+| POST | `/auth/lookup` | `email` ← `{exists}` — مسیریابی ورود/ثبت‌نام (DEC-2026-11-18-A) |
+| POST | `/auth/register` | `email`, `display_name`, `password` — ساخت فوری حساب + Session (بدون ایمیل تأیید)؛ ایمیل تکراری ← `409 EMAIL_TAKEN` |
 | POST | `/auth/login` | `email`, `password` |
 | POST | `/auth/password/forgot` | ارسال لینک بازیابی |
 | POST | `/auth/password/reset` | `token`, `password` |
