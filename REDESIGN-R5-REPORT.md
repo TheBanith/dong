@@ -120,3 +120,20 @@ installed app's chrome matches the identity.
   and reports page headers (no band — the brief named the group page,
   the /app shell and the landing page), tab bar styling, and the
   Dialog. Deployment follows the established pattern (parent step).
+
+## Deployment addendum (2026-11-17)
+
+Commit `f23acfb` deployed to production the same day: repo rsynced to
+`/opt/dong` (`.env`, `node_modules`, `backups` excluded — the server
+`.env` was never touched) and `scripts/deploy.sh` run on the VPS; it
+ended with `== deploy OK ==` (no new migrations in this release,
+UI-only; app + worker containers recreated; server-side smoke tests
+passed: HTTP → 308 redirect, HTTPS `/api/health` ok). The new R5
+static assets were confirmed on the server before deploying
+(`public/icons/` — icon-192.png, icon-512.png, icon-maskable-512.png
+and the SVG sources, byte sizes matching local).
+Verified independently from outside: `https://dong.cestmoi.ir` returns
+200, `/api/health` → `{"status":"ok","db":"up"}`, and the redesigned
+PWA icon `https://dong.cestmoi.ir/icons/icon-512.png` returns 200
+(`image/png`, 97,763 bytes — the exact deployed file, replacing the
+R4 icon's 105,544 bytes).
