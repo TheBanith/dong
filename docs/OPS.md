@@ -46,13 +46,17 @@ docker compose --env-file .env -f docker/compose.yml up -d
 | `MAILJET_API_KEY` / `MAILJET_API_SECRET` / `MAIL_FROM` | from the Mailjet account, entered on the server only — never in chat or git. Until set, email uses the Fake adapter (outbox rows are written, nothing is sent) and registration/invite links cannot reach users. |
 | `PG_POOL_MAX` | optional, default 10 — leave unset unless load data says otherwise (PHASE10-REPORT.md, T10.2) |
 
-Known gap: inside compose, the app/worker derive `DATABASE_URL` from
-`POSTGRES_*` and `APP_DATABASE_URL` is not wired, so the runtime uses
-the privileged role within the compose network (RLS policies still
-apply to the `dong_app` path only where `APP_DATABASE_URL` is set).
-Wiring a dedicated `dong_app` role into the compose Postgres is a
-post-launch hardening item (ADR-007); the app is correct either way,
-defence-in-depth is reduced until then.
+Role separation (ADR-007) is wired: `scripts/deploy.sh` creates the
+`dong_app` role (LOGIN, NOBYPASSRLS, password from `APP_DB_PASSWORD` in
+`.env`) before running migrations — the migrations grant it privileges
+only when it already exists — and compose passes the app
+`APP_DATABASE_URL` pointing at that role, so production domain queries
+run under RLS exactly like local dev. The worker keeps the privileged
+`DATABASE_URL` (the email outbox deliberately has no `dong_app`
+grants). Note the app also needs `.dockerignore` to keep `.env` out of
+the build context: without it, Next.js standalone traces the server
+`.env` into the image and loads `APP_DATABASE_URL` from it at runtime
+(its placeholder points at 127.0.0.1 — this bit the first deploy).
 
 ## TLS
 

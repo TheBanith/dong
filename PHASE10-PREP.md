@@ -1,5 +1,10 @@
 # Phase 10 — Pre-flight (prepared 2026-11-17, before VPS access)
 
+> **Resolved (2026-11-17):** deployment is DONE — see
+> PHASE10-DEPLOY-REPORT.md. Dong is live at https://dong.cestmoi.ir.
+> The Tailscale blocker below was cleared the same day; the Mailjet
+> questions in this file are still open (T1.9).
+
 > **Status update (2026-11-17, Phase 10 local prep — see
 > PHASE10-REPORT.md):** the local half of Phase 10 is DONE: Caddyfile
 > TLS fix (validated with the real Caddy binary), the Playwright E2E

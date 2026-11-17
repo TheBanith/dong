@@ -1,0 +1,20 @@
+# Keep secrets and local state out of the build context (and therefore
+# out of image layers). The builder stage does `COPY . .` — without this
+# file the server .env (and any local dev .env) would be baked into the
+# image, where Next.js would also load it at runtime.
+.env
+.env.*
+!.env.example
+.git
+node_modules
+.next
+out
+build
+coverage
+test-results
+playwright-report
+tests/e2e/.auth
+backups
+storage
+*.tsbuildinfo
+next-env.d.ts

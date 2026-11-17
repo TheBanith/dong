@@ -28,6 +28,10 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-dong}:${POSTGRES_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-dong_dev}
+      # Runtime role (ADR-007): dong_app, NOBYPASSRLS — RLS applies to
+      # domain queries. The role is created by scripts/deploy.sh before
+      # migrations run, so the migrations' guarded grants take effect.
+      APP_DATABASE_URL: postgres://dong_app:${APP_DB_PASSWORD:-CHANGE_ME}@postgres:5432/${POSTGRES_DB:-dong_dev}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
     depends_on:
       postgres:
