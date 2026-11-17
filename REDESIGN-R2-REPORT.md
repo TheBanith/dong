@@ -165,3 +165,14 @@ R1) was already running; no restore was needed this phase.
   expense detail view/edit separation.
 - **R4 — polish:** avatars/initials, category icons, designed empty
   states, PWA icons, reports visualization, remaining digit sweep.
+
+## Deployment addendum — R2 live (2026-11-17)
+
+Commit `aaf9bfc` deployed to production the same day: repo rsynced to
+`/opt/dong` (`.env`, `node_modules`, `backups` excluded — the server
+`.env` was never touched) and `scripts/deploy.sh` run on the VPS; it
+ended with `== deploy OK ==` (all migrations applied — no new migrations
+in this release, UI-only; app + worker containers recreated; server-side
+smoke tests passed: HTTP → 308 redirect, HTTPS `/api/health` ok).
+Verified independently from outside: `https://dong.cestmoi.ir` returns
+200 and `/api/health` → `{"status":"ok","db":"up"}`.
