@@ -26,6 +26,11 @@ export default function Home() {
         {/* Phase 0 smoke display: proves the Persian digit formatter end to end. */}
         {formatToman(574040n)} {t("money.toman")}
       </p>
+      <p className="mt-4 text-sm">
+        <Link href="/privacy" className="text-zinc-500 underline">
+          {t("privacy.title")}
+        </Link>
+      </p>
     </main>
   );
 }
