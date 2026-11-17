@@ -72,6 +72,8 @@
   --danger-border: #fca5a5;
   --warning: #b45309;
   --warning-soft: #fffbeb;
+  /* Modal backdrop (Fixes 2026-11-17): a dimmed foreground wash. */
+  --overlay: rgb(23 32 29 / 0.55);
   /* Avatar palette (Redesign R4): six soft bg/ink pairs for member
      initial avatars. The ink on each bg meets WCAG AA ≥ 4.5:1 in both
      themes; Avatar picks a pair deterministically from the member id. */
@@ -115,6 +117,7 @@
     --danger-border: #7f2d35;
     --warning: #fbbf24;
     --warning-soft: #2e230a;
+    --overlay: rgb(0 0 0 / 0.65);
     /* Avatar palette, dark theme (see the light-theme note above). */
     --avatar-1: #042f2e;
     --avatar-1-ink: #5eead4;
@@ -154,6 +157,7 @@
   --color-danger-border: var(--danger-border);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-overlay: var(--overlay);
   --color-avatar-1: var(--avatar-1);
   --color-avatar-1-ink: var(--avatar-1-ink);
   --color-avatar-2: var(--avatar-2);

@@ -108,3 +108,30 @@ export async function archiveCategory(
     return toPublicCategory(updated[0]);
   });
 }
+
+/** Unarchive / restore (Admin+). Mirror of archiveCategory: same scoping,
+ *  same idempotency — restoring an active category returns it unchanged. */
+export async function unarchiveCategory(
+  userId: string,
+  groupId: string,
+  categoryId: string,
+): Promise<PublicCategory> {
+  return withUserTransaction(userId, async (client) => {
+    const member = await resolveMembership(client, groupId, userId);
+    requireRole(member, ...ADMIN_ROLES);
+    const { rows } = await client.query<CategoryRow>(
+      `SELECT ${CATEGORY_COLUMNS} FROM categories WHERE id = $1 AND group_id = $2`,
+      [categoryId, groupId],
+    );
+    if (rows.length === 0) {
+      throw new ApiError("CATEGORY_NOT_FOUND", t("errors.categoryNotFound"), 404);
+    }
+    if (!rows[0].archived_at) return toPublicCategory(rows[0]); // idempotent
+    const { rows: updated } = await client.query<CategoryRow>(
+      `UPDATE categories SET archived_at = NULL, updated_at = now()
+        WHERE id = $1 AND group_id = $2 RETURNING ${CATEGORY_COLUMNS}`,
+      [categoryId, groupId],
+    );
+    return toPublicCategory(updated[0]);
+  });
+}

@@ -2,8 +2,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { systemClock } from "@/adapters/clock";
-import ExpenseForm from "@/components/expenses/ExpenseForm";
-import { AddCategoryForm, ArchiveCategoryButton } from "@/components/groups/CategoryForms";
+import AddExpenseDialog, { AddExpenseCta } from "@/components/expenses/AddExpenseDialog";
+import {
+  AddCategoryForm,
+  ArchiveCategoryButton,
+  RestoreCategoryButton,
+} from "@/components/groups/CategoryForms";
 import GroupTabs from "@/components/groups/GroupTabs";
 import type { GroupTabKey } from "@/components/groups/group-tabs-context";
 import MemberActions from "@/components/groups/MemberActions";
@@ -14,11 +18,9 @@ import SettlementSuggestions from "@/components/settlements/SettlementSuggestion
 import {
   Avatar,
   Badge,
-  buttonClassName,
   Card,
   CategoryIcon,
   EmptyState,
-  IconPlus,
   IconReceipt,
   IconUsers,
 } from "@/components/ui";
@@ -57,14 +59,15 @@ function statusLabel(status: string): string {
   return t("members.statusInactive");
 }
 
-/** Group detail (Redesign R2): header + the personal balance card, then
- *  five tabs — هزینه‌ها (list + add-expense form) · بالانس‌ها (signed
- *  balances + settle-up suggestions) · تسویه‌ها (form + history) ·
- *  اعضا · دسته‌بندی‌ها — replacing the pre-R2 mega-scroll. The active
- *  tab comes from ?tab=… (no param = هزینه‌ها). All sections keep their
- *  existing forms, actions and permission gates; only the information
- *  architecture changed. Non-members get a 404 (existence is not
- *  leaked, same contract as the API). */
+/** Group detail (Redesign R2; Fixes 2026-11-17): header + the personal
+ *  balance card + the mid-page «ثبت هزینه» button (opens the expense
+ *  form as a modal), then five tabs — هزینه‌ها (list only) · بالانس‌ها
+ *  (signed balances + settle-up suggestions) · تسویه‌ها (form +
+ *  history) · اعضا · دسته‌بندی‌ها — replacing the pre-R2 mega-scroll.
+ *  The active tab comes from ?tab=… (no param = هزینه‌ها). All sections
+ *  keep their existing forms, actions and permission gates; only the
+ *  information architecture changed. Non-members get a 404 (existence
+ *  is not leaked, same contract as the API). */
 export default async function GroupPage({
   params,
   searchParams,
@@ -125,12 +128,7 @@ export default async function GroupPage({
             icon={<IconReceipt className="size-6" />}
             title={t("expenses.noExpenses")}
             hint={t("expenses.noExpensesHint")}
-            action={
-              <a href="#add-expense" className={buttonClassName({ size: "sm" })}>
-                <IconPlus className="size-4" />
-                {t("expenses.addFirst")}
-              </a>
-            }
+            action={<AddExpenseCta />}
           />
         ) : (
           <ul className="flex flex-col gap-2">
@@ -186,17 +184,6 @@ export default async function GroupPage({
           </ul>
         )}
       </section>
-
-      <Card id="add-expense" className="scroll-mt-4 p-4">
-        <h3 className="mb-3 text-base font-semibold">{t("expenses.add")}</h3>
-        <ExpenseForm
-          groupId={group.id}
-          members={members}
-          categories={categories.filter((c) => !c.archived_at)}
-          myMemberId={myMember.id}
-          today={today}
-        />
-      </Card>
     </div>
   );
 
@@ -330,7 +317,7 @@ export default async function GroupPage({
             key={c.id}
             className="flex items-center justify-between rounded-card border border-border bg-surface px-4 py-2 shadow-card"
           >
-            <span className="flex items-center gap-2">
+            <span className={`flex items-center gap-2 ${c.archived_at ? "text-muted" : ""}`}>
               <CategoryIcon name={c.name} className="size-4 text-muted" />
               {c.name}
               {c.is_system ? <Badge>{t("categories.system")}</Badge> : null}
@@ -338,6 +325,9 @@ export default async function GroupPage({
             </span>
             {adminPlus && !c.archived_at ? (
               <ArchiveCategoryButton groupId={group.id} categoryId={c.id} />
+            ) : null}
+            {adminPlus && c.archived_at ? (
+              <RestoreCategoryButton groupId={group.id} categoryId={c.id} />
             ) : null}
           </li>
         ))}
@@ -369,6 +359,18 @@ export default async function GroupPage({
       </p>
 
       <PersonalBalanceCard balance={myBalance} />
+
+      {/* Fixes 2026-11-17: the one prominent «ثبت هزینه» action lives
+          mid-page — under the balance card, above the tabs, visible on
+          every tab — and opens the expense form as a modal (the sticky
+          bottom bar and the in-tab embedded form are gone). */}
+      <AddExpenseDialog
+        groupId={group.id}
+        members={members}
+        categories={categories.filter((c) => !c.archived_at)}
+        myMemberId={myMember.id}
+        today={today}
+      />
 
       <GroupTabs
         initialTab={initialTab}

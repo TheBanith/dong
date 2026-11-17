@@ -8,6 +8,7 @@ export {
   type ButtonVariant,
 } from "./Button";
 export { default as Card } from "./Card";
+export { default as Dialog, type DialogProps } from "./Dialog";
 export { default as EmptyState } from "./EmptyState";
 export { default as Field } from "./Field";
 export { default as Input, Select, type InputProps, type SelectProps } from "./Input";
@@ -20,6 +21,7 @@ export {
   IconCar,
   IconChart,
   IconCheck,
+  IconClose,
   IconDots,
   IconExchange,
   IconFileText,

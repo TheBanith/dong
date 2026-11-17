@@ -4,9 +4,7 @@ import { useCallback, useEffect, useState, type ComponentType, type ReactNode } 
 
 import {
   Button,
-  buttonClassName,
   IconExchange,
-  IconPlus,
   IconReceipt,
   IconScale,
   IconTag,
@@ -55,9 +53,8 @@ function tabFromUrl(): GroupTabKey {
  * deep links and the browser back/forward buttons work; the server
  * renders the tab named by the query (no-param = هزینه‌ها).
  *
- * A sticky bottom bar carries the primary «ثبت هزینه» action: it switches
- * to the expenses tab and scrolls/focuses to the add-expense form
- * (#add-expense) — the one form, never a duplicate.
+ * (Fixes 2026-11-17 removed the R2 sticky bottom «ثبت هزینه» bar: the
+ * action now sits mid-page above this shell and opens a modal.)
  */
 export default function GroupTabs({
   initialTab,
@@ -93,22 +90,6 @@ export default function GroupTabs({
 
   const clearSettlementPrefill = useCallback(() => setSettlementPrefill(null), []);
 
-  function onAddExpenseClick(e: React.MouseEvent) {
-    e.preventDefault();
-    if (activeTab !== "expenses") goToTab("expenses");
-    // Wait for the expenses panel to mount (next painted frame), then jump
-    // straight to the form and focus its first field. The scroll is
-    // instant, not smooth: an animated scroll leaves the form's controls
-    // moving (and unclickable in practice) for hundreds of milliseconds.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const el = document.getElementById("add-expense");
-        el?.scrollIntoView({ block: "start" });
-        el?.querySelector<HTMLElement>("input, select, textarea")?.focus({ preventScroll: true });
-      });
-    });
-  }
-
   return (
     <GroupTabsContext.Provider
       value={{
@@ -142,22 +123,6 @@ export default function GroupTabs({
         </div>
 
         <div role="tabpanel">{panels[activeTab]}</div>
-
-        {/* Spacer so the fixed action bar never covers panel content. */}
-        <div aria-hidden className="h-16" />
-      </div>
-
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-2xl px-6 py-3">
-          <a
-            href="#add-expense"
-            onClick={onAddExpenseClick}
-            className={buttonClassName({ className: "w-full" })}
-          >
-            <IconPlus className="size-5" />
-            {t("expenses.add")}
-          </a>
-        </div>
       </div>
     </GroupTabsContext.Provider>
   );

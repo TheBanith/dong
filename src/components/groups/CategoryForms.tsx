@@ -82,3 +82,31 @@ export function ArchiveCategoryButton({
     </Button>
   );
 }
+
+export function RestoreCategoryButton({
+  groupId,
+  categoryId,
+}: {
+  groupId: string;
+  categoryId: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      type="button"
+      disabled={busy}
+      variant="outline"
+      size="sm"
+      onClick={async () => {
+        setBusy(true);
+        await fetch(`/api/v1/groups/${groupId}/categories/${categoryId}/unarchive`, {
+          method: "POST",
+        }).catch(() => undefined);
+        router.refresh();
+      }}
+    >
+      {t("categories.restore")}
+    </Button>
+  );
+}

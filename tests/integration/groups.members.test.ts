@@ -469,6 +469,37 @@ describe("categories (CAT-2/3)", () => {
     });
     expect(withArchived.map((c) => c.id)).toContain(created.id);
   });
+
+  it("unarchive restores an archived category (Admin+ only, group-scoped, idempotent)", async () => {
+    const f = await buildFixture();
+    const other = await registerUser("other2@example.com", "دیگری");
+    const g2 = await groups.createGroup(other.userId, { name: "گروه دوم" });
+
+    const created = await categories.createCategory(f.adminId, f.groupId, { name: "دارو" });
+    await categories.archiveCategory(f.adminId, f.groupId, created.id);
+    const hidden = await categories.listCategories(f.memberId, f.groupId);
+    expect(hidden.map((c) => c.id)).not.toContain(created.id);
+
+    // A plain member may not restore (same Admin+ gate as archive).
+    await expect(
+      categories.unarchiveCategory(f.memberId, f.groupId, created.id),
+    ).rejects.toMatchObject({ code: "FORBIDDEN_ROLE", status: 403 });
+
+    // The category id of group 1 must not resolve under group 2.
+    await expect(
+      categories.unarchiveCategory(other.userId, g2.group.id, created.id),
+    ).rejects.toMatchObject({ code: "CATEGORY_NOT_FOUND", status: 404 });
+
+    const restored = await categories.unarchiveCategory(f.adminId, f.groupId, created.id);
+    expect(restored.archived_at).toBeNull();
+    const visible = await categories.listCategories(f.memberId, f.groupId);
+    expect(visible.map((c) => c.id)).toContain(created.id);
+
+    // Restoring an already-active category is a no-op (idempotent).
+    const again = await categories.unarchiveCategory(f.ownerId, f.groupId, created.id);
+    expect(again.archived_at).toBeNull();
+    expect(again.id).toBe(created.id);
+  });
 });
 
 describe("RLS (ADR-007)", () => {

@@ -83,6 +83,15 @@ export function IconTag(props: IconProps) {
   );
 }
 
+/** بستن — dialog/dismiss close mark. */
+export function IconClose(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
 /** غذا — fork and knife. */
 export function IconFood(props: IconProps) {
   return (

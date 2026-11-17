@@ -120,6 +120,7 @@ export default function ExpenseForm({
   expenseId,
   currentVersion,
   initial,
+  onSuccess,
 }: {
   groupId: string;
   members: ExpenseFormMember[];
@@ -128,6 +129,10 @@ export default function ExpenseForm({
   today: string;
   expenseId?: string;
   currentVersion?: number;
+  /** When given (e.g. the group-page modal), replaces the default
+   *  navigate-to-the-group-page success behaviour: the host closes /
+   *  refreshes as it sees fit. */
+  onSuccess?: () => void;
   initial?: ExpenseFormInitial;
 }) {
   const router = useRouter();
@@ -621,10 +626,14 @@ export default function ExpenseForm({
         }
         return;
       }
-      router.push(
-        editing ? `/app/groups/${groupId}/expenses/${expenseId}` : `/app/groups/${groupId}`,
-      );
-      router.refresh();
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.push(
+          editing ? `/app/groups/${groupId}/expenses/${expenseId}` : `/app/groups/${groupId}`,
+        );
+        router.refresh();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t("common.error"));
     } finally {
@@ -1242,7 +1251,7 @@ export default function ExpenseForm({
       {/* Sticky live summary: sum checks over the user's own inputs plus
           the server-computed preview. Stale numbers are dimmed, never
           presented as current. */}
-      <div className="sticky bottom-20 z-10 flex flex-col gap-1 rounded-card border border-accent bg-accent-soft p-3 shadow-card">
+      <div className="sticky bottom-4 z-10 flex flex-col gap-1 rounded-card border border-accent bg-accent-soft p-3 shadow-card">
         <div className="flex items-center justify-between gap-2">
           <p className="font-medium">{t("expenses.shares")}</p>
           {stale ? (

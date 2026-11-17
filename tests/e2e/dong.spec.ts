@@ -132,24 +132,29 @@ test("scenario 2: create group, add guests, invite + claim by user B", async () 
 
 test("scenario 3: simple expense with two payers, balances update", async () => {
   await pageA.goto(groupUrl);
-  // Redesign R2: the add-expense form is embedded in the «هزینه‌ها» tab —
-  // the sticky «ثبت هزینه» action scrolls to it (no separate /new page).
-  await pageA.getByRole("link", { name: "ثبت هزینه" }).click();
-  await expect(pageA.getByLabel("توضیح")).toBeVisible();
+  // Fixes 2026-11-17: the prominent mid-page «ثبت هزینه» button (under
+  // the balance card, above the tabs) opens the expense form as a modal
+  // dialog — the R2 sticky bottom bar and the in-tab embedded form are
+  // gone. Form interactions are scoped to the dialog.
+  await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
+  const dialog = pageA.getByRole("dialog");
+  await expect(dialog.getByLabel("توضیح")).toBeVisible();
 
-  await pageA.getByLabel("توضیح").fill("ناهار گروهی");
-  await pageA.getByLabel("مبلغ کل (تومان)").fill("90000");
+  await dialog.getByLabel("توضیح").fill("ناهار گروهی");
+  await dialog.getByLabel("مبلغ کل (تومان)").fill("90000");
   // Live formatted preview under the amount (Persian digits + separators).
   await expect(pageA.getByText("۹۰٬۰۰۰ تومان").first()).toBeVisible();
 
-  const payers = pageA.locator("fieldset").nth(0);
+  const payers = dialog.locator("fieldset").nth(0);
   await payers.getByLabel("مبلغ دقیق").nth(0).fill("50000");
-  await pageA.getByRole("button", { name: "افزودن پرداخت‌کننده" }).click();
+  await dialog.getByRole("button", { name: "افزودن پرداخت‌کننده" }).click();
   await payers.locator("select").nth(1).selectOption({ label: GUEST });
   await payers.getByLabel("مبلغ دقیق").nth(1).fill("40000");
 
   // Participants default to all three members, EQUAL split (30,000 each).
-  await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
+  await dialog.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
+  // Success closes the modal; the refreshed list shows the new expense.
+  await expect(dialog).toBeHidden();
   await expect(pageA).toHaveURL(new RegExp(`/app/groups/${groupId}$`));
   await expect(pageA.getByText("ناهار گروهی")).toBeVisible();
 
@@ -266,11 +271,20 @@ test("scenarios 6+7: settlement from a simplify suggestion, over-debt warning, v
   await pageA.getByRole("button", { name: "افزودن مهمان" }).click();
   await expect(pageA.getByText("مهمان تسویه", { exact: true }).first()).toBeVisible();
 
-  await pageA.getByRole("link", { name: "ثبت هزینه" }).click();
-  await pageA.getByLabel("توضیح").fill("شام تسویه");
-  await pageA.getByLabel("مبلغ کل (تومان)").fill("60000");
+  // Fixes 2026-11-17: same modal flow as scenario 3 — the mid-page
+  // button is visible whatever tab is active (here: «اعضا»).
   await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
-  await expect(pageA).toHaveURL(new RegExp(settleUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"));
+  const expenseDialog = pageA.getByRole("dialog");
+  await expenseDialog.getByLabel("توضیح").fill("شام تسویه");
+  await expenseDialog.getByLabel("مبلغ کل (تومان)").fill("60000");
+  await expenseDialog.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
+  await expect(expenseDialog).toBeHidden();
+  // Still on the same group page. The old embedded form navigated on
+  // submit (router.push to the bare group URL, dropping ?tab=…); the
+  // modal flow does not navigate, so the members tab's query stays.
+  await expect(pageA).toHaveURL(
+    new RegExp(settleUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\?tab=members)?$"),
+  );
 
   // Scenario 7: the suggestion offers exactly guest → A, 30,000.
   // Redesign R2: suggestions live in the «بالانس‌ها» tab, next to balances.
