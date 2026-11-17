@@ -212,3 +212,43 @@ rsync/large transfers would pass through it.
 - **Off-server backup destination** (owner's choice, see above).
 - Testcontainers suite has still never run; the VPS could now host
   it if ever wanted. Dark mode (T10.5, optional) remains skipped.
+
+## Addendum — 2026-11-17: landing CTAs + privacy page
+
+Two small production fixes shipped the same day, after the owner
+opened the live site and hit a dead end:
+
+1. **Landing page had no links** (commit `575c708`). `src/app/page.tsx`
+   was a static hero with no route to the app. Added two CTA buttons
+   under the tagline — «ورود» → `/login` (primary, the app's teal
+   button style) and «ساخت حساب» → `/register` (secondary outline) —
+   plus a small «حریم خصوصی» footer link. New i18n keys
+   `app.loginCta` / `app.registerCta`; hero copy unchanged.
+2. **Privacy policy page** (commit `30e300c`), needed to unblock the
+   owner's Mailjet activation (a privacy-policy URL is required).
+   New static RTL route `/privacy` in the app's style: what data is
+   collected (email, display name, group/expense data), purpose
+   (operating the service), no sale/sharing with third parties,
+   transactional email via the email provider, retention (account
+   data while the account exists; financial records kept as group
+   history by design), and user rights via the app operator (no
+   invented contact address). Dated ۲۶ آبان ۱۴۰۵ (17 November 2026).
+   All strings under the `privacy` section of `src/i18n/fa.json`.
+
+**Verification before each deploy:** build, typecheck, lint green;
+vitest 284 passed / 1 skipped; Playwright E2E 9 passed / 1 skipped
+(receipt-scan skip per DEC-2026-11-16-A) — identical for both commits.
+
+**Redeploys:** repo rsynced to `/opt/dong` (`.env`, `node_modules`,
+`backups` excluded — the server `.env` was never touched) and
+`scripts/deploy.sh` run on the VPS for each commit; both runs ended
+with `== deploy OK ==` and took a pre-deploy backup. (One false start:
+the privacy redeploy was first launched without `cd /opt/dong` and
+exited immediately with "No such file or directory"; relaunched
+correctly, no impact on the running stack.)
+
+**Verified from the public internet after the final deploy:**
+`GET /` → 200 with `href="/login"`, `href="/register"` and
+`href="/privacy"` in the HTML; `/login`, `/register`, `/privacy`
+→ 200 (privacy page renders «حریم خصوصی» and the ۲۶ آبان ۱۴۰۵ date);
+`/api/health` → `{"status":"ok","db":"up"}`.
