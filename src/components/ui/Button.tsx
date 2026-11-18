@@ -10,7 +10,7 @@ import type { ButtonHTMLAttributes } from "react";
  * <Link>/<a> as a button (e.g. the landing CTAs, the «ثبت هزینه» link).
  */
 
-export type ButtonVariant = "primary" | "outline" | "outlineAccent" | "dangerOutline";
+export type ButtonVariant = "primary" | "outline" | "outlineAccent" | "danger" | "dangerOutline";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
@@ -20,6 +20,7 @@ const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent-strong text-on-accent hover:bg-accent-strong-hover",
   outline: "border border-border bg-surface text-foreground hover:bg-surface-raised",
   outlineAccent: "border border-accent bg-transparent text-accent hover:bg-accent-soft",
+  danger: "bg-danger text-on-danger hover:opacity-90",
   dangerOutline: "border border-danger-border bg-transparent text-danger hover:bg-danger-soft",
 };
 

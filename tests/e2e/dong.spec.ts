@@ -22,7 +22,9 @@ import { USER_B } from "./global-setup";
  * · 9 notifications + CSV export · 10 Persian digits, Jalali reports,
  * amount-cap error without the cap value · 11 seamless invite flow
  * (logged-out landing, inline create-account + auto-join, login `next`
- * return + already-member state).
+ * return + already-member state) · 12 owner deletes a group from the
+ * UI (members-tab danger zone + confirmation dialog); a non-owner
+ * member never sees the action.
  */
 // Playwright loads specs as CJS (no import.meta): resolve from repo root.
 const AUTH = (f: string) => path.join(process.cwd(), "tests", "e2e", ".auth", f);
@@ -476,4 +478,34 @@ test("scenario 11: seamless invite — logged-out landing, inline create-account
   } finally {
     await ctxE.close();
   }
+});
+
+test("scenario 12: owner deletes a group via the UI; a non-owner member never sees the action", async () => {
+  // Non-owner first: user B is a plain MEMBER of the shared group, so
+  // its «اعضا» tab must not offer group management / deletion at all.
+  await pageB.goto(groupUrl);
+  await pageB.getByRole("tab", { name: "اعضا" }).click();
+  await expect(pageB.getByText("مدیریت گروه")).toHaveCount(0);
+  await expect(pageB.getByRole("button", { name: "حذف گروه" })).toHaveCount(0);
+
+  // The owner creates a throwaway group and deletes it from the «اعضا»
+  // tab's management section, through the confirmation dialog.
+  await pageA.goto("/app");
+  await pageA.getByLabel("نام گروه").fill("گروه حذف آزمایشی");
+  await pageA.getByRole("button", { name: "ساخت گروه" }).click();
+  await expect(pageA).toHaveURL(/\/app\/groups\/[0-9a-f-]+$/);
+  await expect(pageA.getByRole("heading", { name: "گروه حذف آزمایشی" })).toBeVisible();
+
+  await pageA.getByRole("tab", { name: "اعضا" }).click();
+  await pageA.getByRole("button", { name: "حذف گروه" }).click();
+  const dialog = pageA.getByRole("dialog");
+  // The confirmation names the group being deleted.
+  await expect(dialog.getByText(/گروه حذف آزمایشی/)).toBeVisible();
+  await dialog.getByRole("button", { name: "حذف گروه" }).click();
+
+  // Success lands back on the groups list, and the group is absent.
+  await expect(pageA).toHaveURL(/\/app$/);
+  await expect(pageA.getByText("گروه حذف آزمایشی")).toHaveCount(0);
+  // The shared group is untouched and still listed.
+  await expect(pageA.getByText("گروه سفر آزمایشی")).toBeVisible();
 });

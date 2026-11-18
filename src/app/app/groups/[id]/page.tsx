@@ -8,6 +8,7 @@ import {
   ArchiveCategoryButton,
   RestoreCategoryButton,
 } from "@/components/groups/CategoryForms";
+import DeleteGroupSection from "@/components/groups/DeleteGroupSection";
 import GroupTabs from "@/components/groups/GroupTabs";
 import type { GroupTabKey } from "@/components/groups/group-tabs-context";
 import MemberActions from "@/components/groups/MemberActions";
@@ -304,6 +305,12 @@ export default async function GroupPage({
         <Card className="p-4">
           <AddGuestForm groupId={group.id} />
         </Card>
+      ) : null}
+      {/* Owner-only danger zone: deleting the group is the owner's
+          call alone (the API enforces it too) — admins and members
+          never see this section. */}
+      {myMember.role === "OWNER" ? (
+        <DeleteGroupSection groupId={group.id} groupName={group.name} />
       ) : null}
     </section>
   );

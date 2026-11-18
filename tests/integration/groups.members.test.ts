@@ -236,6 +236,17 @@ describe("permission matrix (spec §2, T2.4)", () => {
       code: "GROUP_NOT_FOUND",
     });
     expect(await groups.listGroups(f.ownerId)).toHaveLength(0);
+    // The soft delete hides the group from EVERY member, not just the
+    // owner: it leaves the admin's and the member's lists too, and a
+    // direct open by any of them resolves as not-found.
+    expect(await groups.listGroups(f.adminId)).toHaveLength(0);
+    expect(await groups.listGroups(f.memberId)).toHaveLength(0);
+    await expect(groups.getGroup(f.adminId, f.groupId)).rejects.toMatchObject({
+      code: "GROUP_NOT_FOUND",
+    });
+    await expect(groups.getGroup(f.memberId, f.groupId)).rejects.toMatchObject({
+      code: "GROUP_NOT_FOUND",
+    });
   });
 
   it("an INACTIVE member gets 403 MEMBER_INACTIVE and loses list visibility", async () => {
