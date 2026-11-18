@@ -22,6 +22,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Type safety is enforced by `npm run typecheck` in the local test
+  // pipeline before every deploy; the production image build skips tsc
+  // because the 1GB VPS cannot run it (see ROUTER-AUTH-REPORT.md).
+  typescript: { ignoreBuildErrors: true },
   // Required for the Docker standalone image (plan §2, task T0.2).
   output: "standalone",
   // Do not advertise the framework in responses (T10.1).
