@@ -91,3 +91,55 @@ user, `setup-db.sql` roles/DBs, `npm run db:migrate` on dev + test).
 ## Left open
 
 - Nothing in scope. Deployment is the parent step, as usual.
+
+## Deployment addendum (2026-11-18)
+
+Deployed commit `e039b32` to production following the small-VPS deploy
+discipline (build alongside the live site, never stop app/worker for
+the build; in-build typecheck remains skipped per `bae663f`).
+
+- **Preflight (server, before building):** RAM 957MB total / 300MB
+  available; swap 2GB total / 414MB used; disk **875MB free (91%
+  used)** — the tightest start yet, so pruning came first: tagged the
+  then-current images as `docker-app:pre-directionb`
+  (`c9fbe3a04821`) / `docker-worker:pre-directionb` (`2fcdf2fcd95e`)
+  — the rollback for this deploy — then retired the `pre-groupdelete`
+  tags (freed 0B; their layers were fully shared with the current
+  images) and pruned the builder cache down to a 700MB reserve
+  (freed 427MB of 14h-old entries, keeping the recent cache). Disk
+  before building: **1.3GB free (86%)**, back in the proven band.
+- **Rsync:** repo synced to `/opt/dong` excluding `.env`,
+  `node_modules`, `backups`, `.git`. Server `.env` untouched; no
+  migrations or env changes in this release.
+- **Build (alongside, site up):** detached `docker compose build`
+  09:26:47Z → ~10:29Z ≈ **63 minutes** (faster than the previous
+  ~90; the retained cache helped). Worker image finished early
+  (`99d29ac00bca`); the app compile passed `Skipping validation of
+  types` cleanly and finished its builder stage in 3061.9s of step
+  time, producing app image `47dda26ba3d9`. Swap peaked at ~1.09GB
+  of 2GB — slow, never a collapse; disk held 1.1–1.3GB free
+  throughout. One transient 502 was sampled at 10:02Z under peak
+  static-generation load; the app container never restarted and the
+  site answered 200 on every other sample.
+- **Deploy:** `scripts/deploy.sh` detached from 10:29:30Z. Notable:
+  its internal compose build did **not** fully hit the standalone
+  build's cache (different step graph) and re-ran `next build`
+  (route table at step-time 2412s), so the deploy phase took ~69
+  minutes — a second near-full compile. Pre-deploy backup taken;
+  app + worker containers recreated ~11:38Z on the deploy-built
+  images (app `f0eb2c4fcc86`, worker `c36f15fb9d11`); smoke tests
+  passed (HTTP → 308; HTTPS `/api/health` ok); log ends
+  `== deploy OK: https://dong.cestmoi.ir ==`.
+- **Independent live verification:** `https://dong.cestmoi.ir` →
+  200; `/api/health` → `{"status":"ok","db":"up"}`; `/login` → 200
+  (router entry serving); `GET /api/v1/groups` without auth → 401
+  (route alive, auth enforced); running containers confirmed on the
+  new image IDs.
+- **Note for next time:** disk ended at ~863MB free (91%) after the
+  new layers landed. The `pre-directionb` rollback tags are the ones
+  to retire once this release has soaked, and the superseded
+  standalone-build images (`47dda26ba3d9` / `99d29ac00bca`) are now
+  dangling for the next prune. Also worth fixing properly one day:
+  deploy.sh's build should reuse the standalone build's cache (or
+  skip rebuilding when images are already built) instead of paying
+  for a second compile.
