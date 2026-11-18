@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
+import { Activity } from "lucide-react";
+
 import {
   Button,
   IconExchange,
@@ -26,7 +28,15 @@ const TAB_LABELS: Record<GroupTabKey, string> = {
   settlements: t("settlements.title"),
   members: t("members.title"),
   categories: t("categories.title"),
+  activity: t("activity.title"),
 };
+
+/** The activity tab's icon is the real Lucide `Activity` glyph
+ *  (DEC-2026-11-18-C: new icons come from lucide-react, not hand-drawn
+ *  paths); it is wrapped to the local IconProps shape. */
+function IconActivityTab(props: IconProps) {
+  return <Activity {...props} />;
+}
 
 /** Redesign R4: one stroke icon per tab (decorative — the label text
  *  remains the accessible name). */
@@ -36,6 +46,7 @@ const TAB_ICONS: Record<GroupTabKey, ComponentType<IconProps>> = {
   settlements: IconExchange,
   members: IconUsers,
   categories: IconTag,
+  activity: IconActivityTab,
 };
 
 function tabFromUrl(): GroupTabKey {
@@ -47,8 +58,9 @@ function tabFromUrl(): GroupTabKey {
 
 /**
  * Group page tab shell (Redesign R2): replaces the pre-R2 mega-scroll
- * (six sections, ~4 phone screens) with five tabs — هزینه‌ها (default) ·
- * بالانس‌ها · تسویه‌ها · اعضا · دسته‌بندی‌ها. Only the active panel is
+ * (six sections, ~4 phone screens) with tabs — هزینه‌ها (default) ·
+ * بالانس‌ها · تسویه‌ها · اعضا · دسته‌بندی‌ها · فعالیت (added by
+ * DEC-2026-11-18-C). Only the active panel is
  * mounted. The active tab is mirrored to ?tab=… via the History API so
  * deep links and the browser back/forward buttons work; the server
  * renders the tab named by the query (no-param = هزینه‌ها).

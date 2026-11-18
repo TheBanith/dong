@@ -26,7 +26,10 @@ import { USER_B } from "./global-setup";
  * UI (members-tab danger zone + confirmation dialog); a non-owner
  * member never sees the action · 13 Direction B groups home
  * (DEC-2026-11-18-B): a fresh user's summary card and group-card
- * balance pill reflect a real expense.
+ * balance pill reflect a real expense · 14 steal T3+A1
+ * (DEC-2026-11-18-C): the Action Dock shows group total + my share
+ * (settlements excluded) and the «فعالیت» timeline shows the expense
+ * and settlement events.
  */
 // Playwright loads specs as CJS (no import.meta): resolve from repo root.
 const AUTH = (f: string) => path.join(process.cwd(), "tests", "e2e", ".auth", f);
@@ -147,10 +150,9 @@ test("scenario 2: create group, add guests, invite + claim by user B", async () 
 
 test("scenario 3: simple expense with two payers, balances update", async () => {
   await pageA.goto(groupUrl);
-  // Fixes 2026-11-17: the prominent mid-page «ثبت هزینه» button (under
-  // the balance card, above the tabs) opens the expense form as a modal
-  // dialog — the R2 sticky bottom bar and the in-tab embedded form are
-  // gone. Form interactions are scoped to the dialog.
+  // DEC-2026-11-18-C (T3): the «ثبت هزینه» button lives in the sticky
+  // bottom Action Dock and opens the expense form as a modal dialog.
+  // Form interactions are scoped to the dialog.
   await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
   const dialog = pageA.getByRole("dialog");
   await expect(dialog.getByLabel("توضیح")).toBeVisible();
@@ -288,7 +290,7 @@ test("scenarios 6+7: settlement from a simplify suggestion, over-debt warning, v
   await pageA.getByRole("button", { name: "افزودن مهمان" }).click();
   await expect(pageA.getByText("مهمان تسویه", { exact: true }).first()).toBeVisible();
 
-  // Fixes 2026-11-17: same modal flow as scenario 3 — the mid-page
+  // DEC-2026-11-18-C (T3): same modal flow as scenario 3 — the dock
   // button is visible whatever tab is active (here: «اعضا»).
   await pageA.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
   const expenseDialog = pageA.getByRole("dialog");
@@ -579,4 +581,60 @@ test("scenario 13: Direction B home — summary total and card balance pill refl
   } finally {
     await ctxF.close();
   }
+});
+
+test("scenario 14: Action Dock totals (settlements excluded) + activity timeline shows expense and settlement", async () => {
+  // A fresh group keeps the arithmetic exact: one guest, one 60,000
+  // expense paid by A and split equally → group total ۶۰٬۰۰۰, A's
+  // share ۳۰٬۰۰۰. A 30,000 settlement afterwards must NOT move the
+  // dock totals (settlements are not expenses, Tricount semantics).
+  await pageA.goto("/app");
+  await pageA.getByRole("button", { name: "ساخت گروه جدید" }).click();
+  const createDialog = pageA.getByRole("dialog");
+  await createDialog.getByLabel("نام گروه").fill("گروه فعالیت آزمایشی");
+  await createDialog.getByRole("button", { name: "ساخت گروه", exact: true }).click();
+  await expect(pageA).toHaveURL(/\/app\/groups\/[0-9a-f-]+$/);
+
+  await pageA.getByRole("tab", { name: "اعضا" }).click();
+  await pageA.getByLabel("نام نمایشی").fill("مهمان فعالیت");
+  await pageA.getByRole("button", { name: "افزودن مهمان" }).click();
+  await expect(pageA.getByText("مهمان فعالیت", { exact: true }).first()).toBeVisible();
+
+  // The dock is pinned to the bottom and starts at zero.
+  const dock = pageA.getByTestId("action-dock");
+  await expect(dock).toBeVisible();
+  await expect(dock.getByText("مجموع هزینه‌های گروه")).toBeVisible();
+  await expect(dock.getByText("سهم من")).toBeVisible();
+
+  // Record the expense THROUGH the dock's own «ثبت هزینه» button.
+  await dock.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
+  const expenseDialog = pageA.getByRole("dialog");
+  await expenseDialog.getByLabel("توضیح").fill("شام فعالیت");
+  await expenseDialog.getByLabel("مبلغ کل (تومان)").fill("60000");
+  await expenseDialog.getByRole("button", { name: "ثبت هزینه", exact: true }).click();
+  await expect(expenseDialog).toBeHidden();
+
+  await expect(dock.getByText("۶۰٬۰۰۰ تومان")).toBeVisible();
+  await expect(dock.getByText("۳۰٬۰۰۰ تومان")).toBeVisible();
+
+  // Record the settlement guest → A, 30,000, from the «تسویه‌ها» tab.
+  await pageA.getByRole("tab", { name: "تسویه‌ها" }).click();
+  const form = pageA.locator("form").filter({ hasText: "ثبت تسویه" }).last();
+  await form.getByLabel("پرداخت‌کننده").selectOption({ label: "مهمان فعالیت" });
+  await form.getByLabel("دریافت‌کننده").selectOption({ label: A });
+  await form.getByLabel("مبلغ (تومان)").fill("30000");
+  await form.getByRole("button", { name: "ثبت تسویه" }).click();
+  await expect(
+    pageA.locator("li").filter({ hasText: "مهمان فعالیت" }).filter({ hasText: "تسویه" }).first(),
+  ).toBeVisible();
+
+  // The dock totals are unchanged by the settlement.
+  await expect(dock.getByText("۶۰٬۰۰۰ تومان")).toBeVisible();
+  await expect(dock.getByText("۳۰٬۰۰۰ تومان")).toBeVisible();
+
+  // The «فعالیت» timeline shows both events with their amounts.
+  await pageA.getByRole("tab", { name: "فعالیت" }).click();
+  await expect(pageA.getByText(/هزینهٔ «شام فعالیت» را ثبت کرد/)).toBeVisible();
+  await expect(pageA.getByText(/مهمان فعالیت به کاربر الف تسویه کرد/)).toBeVisible();
+  await expect(pageA.getByText("۳۰٬۰۰۰ تومان").first()).toBeVisible();
 });

@@ -37,6 +37,22 @@
     "useDifferentEmail": "استفاده از ایمیلی دیگر",
     "welcome": "خوش آمدید"
   },
+  "activity": {
+    "title": "فعالیت",
+    "empty": "هنوز فعالیتی در این گروه ثبت نشده است.",
+    "emptyHint": "ثبت و ویرایش هزینه، تسویه‌ها و پیوستن اعضا به‌صورت خط زمانی این‌جا دیده می‌شود.",
+    "summaryExpenseCreated": "{actor} هزینهٔ «{description}» را ثبت کرد",
+    "summaryExpenseUpdated": "{actor} هزینهٔ «{description}» را ویرایش کرد",
+    "summaryExpenseDeleted": "{actor} هزینهٔ «{description}» را حذف کرد",
+    "summarySettlementCreated": "{payer} به {receiver} تسویه کرد",
+    "summarySettlementVoided": "{actor} تسویهٔ {payer} به {receiver} را لغو کرد",
+    "summaryMemberJoined": "{member} به گروه پیوست",
+    "summaryMemberAdded": "{actor} «{member}» را به گروه اضافه کرد"
+  },
+  "dock": {
+    "groupTotal": "مجموع هزینه‌های گروه",
+    "myShare": "سهم من"
+  },
   "balances": {
     "title": "بالانس‌ها",
     "creditor": "طلبکار",

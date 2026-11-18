@@ -216,6 +216,46 @@ export async function aggregateBalancesForGroups(
   return result;
 }
 
+export interface PublicGroupTotals {
+  group_id: string;
+  /** Σ total_amount over the group's NON-DELETED expenses (settlements
+   *  are NOT expenses and never enter this sum — Tricount semantics). */
+  group_total: string;
+  /** Σ of the CALLER's member share_amount over the same expenses. */
+  my_share: string;
+  my_member_id: string;
+}
+
+/**
+ * Group totals for the T3 Action Dock (DEC-2026-11-18-C): two plain SQL
+ * aggregates over non-deleted expenses / the caller's expense_splits.
+ * This is aggregation only — no balance formula, nothing stored — so it
+ * does not touch src/modules/finance (P1/P4 stay intact). Amounts are
+ * integer Toman serialized as strings (bigint-safe, like Direction B's
+ * `my_balance`).
+ */
+export async function getGroupTotals(userId: string, groupId: string): Promise<PublicGroupTotals> {
+  return withUserTransaction(userId, async (client) => {
+    const member = await resolveMembership(client, groupId, userId);
+    const { rows } = await client.query<{ group_total: string; my_share: string }>(
+      `SELECT
+         COALESCE((SELECT SUM(total_amount) FROM expenses
+                    WHERE group_id = $1 AND deleted_at IS NULL), 0)::text AS group_total,
+         COALESCE((SELECT SUM(s.share_amount) FROM expense_splits s
+                    JOIN expenses e ON e.id = s.expense_id AND e.group_id = s.group_id
+                   WHERE s.group_id = $1 AND s.member_id = $2 AND e.deleted_at IS NULL), 0)::text
+           AS my_share`,
+      [groupId, member.id],
+    );
+    return {
+      group_id: groupId,
+      group_total: rows[0].group_total,
+      my_share: rows[0].my_share,
+      my_member_id: member.id,
+    };
+  });
+}
+
 /** GET /groups/{id}/balances — session + ACTIVE membership (Phase 2 contract). */
 export async function getGroupBalances(
   userId: string,

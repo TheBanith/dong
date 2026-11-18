@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { Activity } from "lucide-react";
+
 import { systemClock } from "@/adapters/clock";
 import AddExpenseDialog, { AddExpenseCta } from "@/components/expenses/AddExpenseDialog";
+import ActivityTimeline from "@/components/groups/ActivityTimeline";
 import {
   AddCategoryForm,
   ArchiveCategoryButton,
@@ -29,8 +32,9 @@ import { t } from "@/i18n";
 import { formatToman, toFaDigits } from "@/lib/digits";
 import { formatJalaliDate } from "@/lib/jalali";
 import { ApiError } from "@/lib/errors";
+import { listGroupActivity } from "@/modules/activity/service";
 import { sessionFromCookies } from "@/modules/auth/guard";
-import { getGroupBalances } from "@/modules/balances/service";
+import { getGroupBalances, getGroupTotals } from "@/modules/balances/service";
 import { listExpenses } from "@/modules/expenses/service";
 import { tehranToday } from "@/modules/expenses/validation";
 import { listCategories } from "@/modules/groups/categories";
@@ -46,6 +50,7 @@ const TAB_KEYS: readonly GroupTabKey[] = [
   "settlements",
   "members",
   "categories",
+  "activity",
 ];
 
 function roleLabel(role: string): string {
@@ -60,11 +65,12 @@ function statusLabel(status: string): string {
   return t("members.statusInactive");
 }
 
-/** Group detail (Redesign R2; Fixes 2026-11-17): header + the personal
- *  balance card + the mid-page «ثبت هزینه» button (opens the expense
- *  form as a modal), then five tabs — هزینه‌ها (list only) · بالانس‌ها
- *  (signed balances + settle-up suggestions) · تسویه‌ها (form +
- *  history) · اعضا · دسته‌بندی‌ها — replacing the pre-R2 mega-scroll.
+/** Group detail (Redesign R2; Fixes 2026-11-17; DEC-2026-11-18-C):
+ *  header + the personal balance card, then six tabs — هزینه‌ها (list
+ *  only) · بالانس‌ها (signed balances + settle-up suggestions) ·
+ *  تسویه‌ها (form + history) · اعضا · دسته‌بندی‌ها · فعالیت (A1
+ *  timeline) — replacing the pre-R2 mega-scroll. The «ثبت هزینه»
+ *  action lives in the sticky T3 Action Dock pinned to the bottom.
  *  The active tab comes from ?tab=… (no param = هزینه‌ها). All sections
  *  keep their existing forms, actions and permission gates; only the
  *  information architecture changed. Non-members get a 404 (existence
@@ -87,15 +93,25 @@ export default async function GroupPage({
   let data;
   try {
     const { group, member } = await getGroup(session.userId, id);
-    const [members, categories, expenseList, groupBalances, settlementList, suggestionResult] =
-      await Promise.all([
-        listMembers(session.userId, id),
-        listCategories(session.userId, id, { includeArchived: true }),
-        listExpenses(session.userId, id, { limit: 20 }),
-        getGroupBalances(session.userId, id),
-        listSettlements(session.userId, id, { limit: 50 }),
-        getSettlementSuggestions(session.userId, id),
-      ]);
+    const [
+      members,
+      categories,
+      expenseList,
+      groupBalances,
+      settlementList,
+      suggestionResult,
+      totals,
+      activityFeed,
+    ] = await Promise.all([
+      listMembers(session.userId, id),
+      listCategories(session.userId, id, { includeArchived: true }),
+      listExpenses(session.userId, id, { limit: 20 }),
+      getGroupBalances(session.userId, id),
+      listSettlements(session.userId, id, { limit: 50 }),
+      getSettlementSuggestions(session.userId, id),
+      getGroupTotals(session.userId, id),
+      listGroupActivity(session.userId, id, { limit: 50 }),
+    ]);
     data = {
       group,
       myMember: member,
@@ -105,13 +121,25 @@ export default async function GroupPage({
       balances: groupBalances.balances,
       settlements: settlementList.settlements,
       suggestions: suggestionResult.suggestions,
+      totals,
+      activityEvents: activityFeed.events,
     };
   } catch (err) {
     if (err instanceof ApiError && err.code === "GROUP_NOT_FOUND") notFound();
     throw err;
   }
-  const { group, myMember, members, categories, expenses, balances, settlements, suggestions } =
-    data;
+  const {
+    group,
+    myMember,
+    members,
+    categories,
+    expenses,
+    balances,
+    settlements,
+    suggestions,
+    totals,
+    activityEvents,
+  } = data;
   const adminPlus = myMember.role === "OWNER" || myMember.role === "ADMIN";
   const today = tehranToday(systemClock);
   const myBalance = balances.find((b) => b.member_id === myMember.id)?.balance ?? null;
@@ -347,8 +375,23 @@ export default async function GroupPage({
     </section>
   );
 
+  const activityPanel = (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-semibold">{t("activity.title")}</h2>
+      {activityEvents.length === 0 ? (
+        <EmptyState
+          icon={<Activity className="size-6" aria-hidden="true" />}
+          title={t("activity.empty")}
+          hint={t("activity.emptyHint")}
+        />
+      ) : (
+        <ActivityTimeline events={activityEvents} />
+      )}
+    </section>
+  );
+
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6 pb-32">
       <p>
         <Link href="/app" className="text-accent underline">
           → {t("groups.title")}
@@ -367,16 +410,20 @@ export default async function GroupPage({
 
       <PersonalBalanceCard balance={myBalance} />
 
-      {/* Fixes 2026-11-17: the one prominent «ثبت هزینه» action lives
-          mid-page — under the balance card, above the tabs, visible on
-          every tab — and opens the expense form as a modal (the sticky
-          bottom bar and the in-tab embedded form are gone). */}
+      {/* DEC-2026-11-18-C (T3): the primary «ثبت هزینه» action now
+          lives in the sticky bottom Action Dock (totals + button),
+          which replaces the Fixes-2026-11-17 mid-page button — there
+          is exactly one primary add-expense entry point. The host
+          still owns the dialog; the expenses EmptyState CTA opens it
+          via the window event as before. pb-32 on <main> keeps the
+          fixed dock from covering list content. */}
       <AddExpenseDialog
         groupId={group.id}
         members={members}
         categories={categories.filter((c) => !c.archived_at)}
         myMemberId={myMember.id}
         today={today}
+        dockTotals={{ groupTotal: totals.group_total, myShare: totals.my_share }}
       />
 
       <GroupTabs
@@ -387,6 +434,7 @@ export default async function GroupPage({
           settlements: settlementsPanel,
           members: membersPanel,
           categories: categoriesPanel,
+          activity: activityPanel,
         }}
       />
     </main>

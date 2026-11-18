@@ -81,6 +81,8 @@
 | Method | Path | توضیح |
 |---|---|---|
 | GET | `/groups/{id}/balances` | بالانس هر عضو + جمع (باید ۰ باشد) |
+| GET | `/groups/{id}/totals` | جمع هزینه‌های حذف‌نشدهٔ گروه + جمع سهم کاربر (داک عملیات T3؛ تسویه‌ها حساب نمی‌شوند) |
+| GET | `/groups/{id}/activity?limit=&cursor=` | فید فعالیت گروه (تایم‌لاین A1): رویدادهای هزینه/تسویه/عضویت، تازه‌ترین اول، صفحه‌بندی کرسری |
 | GET | `/groups/{id}/settlement-suggestions` | پیشنهاد نمایشی (Simplify Debts) |
 | POST | `/groups/{id}/settlements` | ثبت (`Idempotency-Key`) |
 | GET | `/groups/{id}/settlements` | فهرست |

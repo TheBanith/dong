@@ -12,7 +12,13 @@ import { createContext, useContext } from "react";
  * when no provider is present (hook returns null).
  */
 
-export type GroupTabKey = "expenses" | "balances" | "settlements" | "members" | "categories";
+export type GroupTabKey =
+  | "expenses"
+  | "balances"
+  | "settlements"
+  | "members"
+  | "categories"
+  | "activity";
 
 export const GROUP_TABS: readonly GroupTabKey[] = [
   "expenses",
@@ -20,6 +26,7 @@ export const GROUP_TABS: readonly GroupTabKey[] = [
   "settlements",
   "members",
   "categories",
+  "activity",
 ] as const;
 
 export interface SettlementPrefill {

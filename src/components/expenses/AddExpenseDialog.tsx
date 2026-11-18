@@ -3,15 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import ActionDock from "@/components/groups/ActionDock";
 import { Button, Dialog, IconPlus } from "@/components/ui";
 import { t } from "@/i18n";
 
 import ExpenseForm, { type ExpenseFormCategory, type ExpenseFormMember } from "./ExpenseForm";
 
 /**
- * Add-expense modal host (Fixes 2026-11-17): the prominent mid-page
- * «ثبت هزینه» button — directly under the personal balance card, above
- * the group tabs — opens the ONE ExpenseForm inside a Dialog. On success
+ * Add-expense modal host (Fixes 2026-11-17; trigger moved to the T3
+ * Action Dock in DEC-2026-11-18-C): the «ثبت هزینه» trigger — the
+ * sticky bottom dock on the group page, or the plain button where no
+ * dock totals are passed — opens the ONE ExpenseForm inside a Dialog. On success
  * the form calls back here: the modal closes and router.refresh()
  * re-renders the server page, so the new expense is already in the list
  * behind the closing dialog. The form is mounted only while the dialog
@@ -29,6 +31,13 @@ export interface AddExpenseDialogProps {
   categories: ExpenseFormCategory[];
   myMemberId: string;
   today: string;
+  /**
+   * T3 Action Dock (DEC-2026-11-18-C): when totals are passed, the
+   * trigger is the sticky bottom ActionDock (totals + «ثبت هزینه»)
+   * instead of the old mid-page button — the dock is now the primary
+   * add-expense entry point. The dialog itself is unchanged.
+   */
+  dockTotals?: { groupTotal: string; myShare: string };
 }
 
 export default function AddExpenseDialog({
@@ -37,6 +46,7 @@ export default function AddExpenseDialog({
   categories,
   myMemberId,
   today,
+  dockTotals,
 }: AddExpenseDialogProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -54,10 +64,18 @@ export default function AddExpenseDialog({
 
   return (
     <>
-      <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => setOpen(true)}>
-        <IconPlus className="size-5" />
-        {t("expenses.add")}
-      </Button>
+      {dockTotals ? (
+        <ActionDock
+          groupTotal={dockTotals.groupTotal}
+          myShare={dockTotals.myShare}
+          onAdd={() => setOpen(true)}
+        />
+      ) : (
+        <Button type="button" size="lg" className="w-full sm:w-auto" onClick={() => setOpen(true)}>
+          <IconPlus className="size-5" />
+          {t("expenses.add")}
+        </Button>
+      )}
       <Dialog open={open} onClose={() => setOpen(false)} title={t("expenses.add")}>
         {open ? (
           <ExpenseForm
