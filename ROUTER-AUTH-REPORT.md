@@ -174,3 +174,48 @@ verified healthy after the restore.
   `next build` TypeScript step is the wall (two attempts, same failure).
   Build images off-box (local/CI) and deploy prebuilt images; also prune
   dangling images and build cache regularly — the disk reached 99%.
+
+## Final deployment addendum (2026-11-18) — DEPLOYED; router-auth is live
+
+The wall was removed by taking `tsc` out of the image build, and the
+router-auth release (`b2264c3`) is now live in production.
+
+- **The fix** (commit `bae663f`, "Build: skip in-build typecheck for
+  low-memory VPS deploys"): `next.config.ts` gains
+  `typescript: { ignoreBuildErrors: true }` with a comment recording why.
+  Type safety is unchanged where it is enforced — `npm run typecheck`
+  runs in the local pipeline before every deploy and was verified green
+  locally, as was `npm run build`. The Dockerfile's only build step is
+  `npm run build`, so no other in-image check needed neutralizing; local
+  npm scripts are untouched.
+- **On-server build:** the repo was rsynced (`.env`/`node_modules`/
+  `backups` excluded) and `docker compose build` ran detached with
+  production **up the whole time** (responses degraded under IO
+  pressure, never down). Started 02:24:56Z, images written ~03:52Z —
+  **~87 minutes total**. The builder step took 4900s: compile 48.9 min,
+  then the log's decisive line — **`Skipping validation of types`** —
+  where both previous attempts died; page-data/static generation ~4
+  min; and a 29.6-min Turbopack filesystem-cache write that explains
+  the long post-route-table tail. Swap peaked at ~1.05GB of 2GB and CPU
+  efficiency held ~30% throughout — slow, but never the attempt-#1
+  collapse (D-state at 7–12%, load 14+). New images:
+  `docker-app` `a935a516228e`, `docker-worker` `0cab52acfe47`.
+- **Deploy:** `scripts/deploy.sh` ran detached at 03:54:07Z; its
+  internal build was fully cache-warm (every step CACHED, identical
+  image IDs). Pre-deploy backup `pre-deploy-20261118-035417.sql.gz`;
+  migrations up to date (none new in this release); app + worker
+  recreated on the new images; smoke tests passed (HTTP → 308; HTTPS
+  `/api/health` ok) and the script ended
+  **`== deploy OK: https://dong.cestmoi.ir ==`** (~03:59:47Z).
+- **Independent verification (post-deploy):**
+  `https://dong.cestmoi.ir` → **200**; `/api/health` →
+  `{"status":"ok","db":"up"}`; `POST /api/v1/auth/lookup`
+  `{"email":"nobody-here-12345@example.com"}` → **200
+  `{"exists":false}`**; `POST /api/v1/auth/register/request` → **404**
+  (route retired, as designed). No real account was registered and no
+  real email was probed.
+- **OPS lesson, updated:** an on-box build is now *possible* — removing
+  the in-build typecheck was the difference — but it still takes ~1.5h
+  on this 957MB VPS (compile + Turbopack cache write dominate).
+  Building images off-box and shipping them remains the better default
+  for future releases.
