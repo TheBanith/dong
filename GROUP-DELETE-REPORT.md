@@ -86,3 +86,41 @@ and `dong_test`.
 
 Nothing. Not deployed — deployment is the parent step, per the
 established pattern.
+
+## Deployment addendum (2026-11-18)
+
+Deployed commit `d8d2a97` to production following the small-VPS deploy
+discipline (build alongside the live site, never stop app/worker for
+the build; in-build typecheck remains skipped per `bae663f`).
+
+- **Preflight (server, before building):** RAM 957MB total / 273MB
+  available; swap 2GB total / 395MB used; disk 1.16GB free (88% used)
+  — below the ~1.5GB comfort line, so first pruned the dangling image
+  and builder cache (~68MB), then removed the two-generation-old
+  `pre-router` rollback tags after tagging the then-current images as
+  `docker-app:pre-groupdelete` (`a935a516228e`) /
+  `docker-worker:pre-groupdelete` (`0cab52acfe47`) — the rollback for
+  this deploy. Most pruned layers were shared, so free disk stayed
+  ~1.15GB; the identical cache-warm build had succeeded from ~1.3GB
+  the night before, and disk held steady throughout the build.
+- **Rsync:** repo synced to `/opt/dong` excluding `.env`,
+  `node_modules`, `backups`, `.git`. Server `.env` untouched; no
+  migrations or env changes in this release.
+- **Build (alongside, site up the whole time):** detached
+  `docker compose build` 05:04:24Z → ~06:34Z ≈ **90 minutes**.
+  Worker image finished early (`2fcdf2fcd95e`); the app compile took
+  56.1 min, then the log line `Skipping validation of types` passed
+  the exact point where the two router-auth attempts died. Swap
+  peaked at ~1.09GB of 2GB with stable efficiency — slow, never a
+  collapse; the live site answered 200 throughout.
+- **Deploy:** `scripts/deploy.sh` detached (cache-warm build),
+  pre-deploy backup taken, containers recreated 06:42:40Z on the new
+  images (app `c9fbe3a04821`, worker `2fcdf2fcd95e`), smoke tests
+  passed (HTTP → 308; HTTPS `/api/health` ok), log ends
+  `== deploy OK: https://dong.cestmoi.ir ==`.
+- **Independent live verification:** `https://dong.cestmoi.ir` →
+  200; `/api/health` → `{"status":"ok","db":"up"}`; `/login` → 200
+  (router entry serving). No downtime.
+- **Note for next time:** disk ended at ~877MB free (91%) after the
+  new image layers landed; the pre-groupdelete rollback tags are the
+  ones to retire after this release has soaked.
