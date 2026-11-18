@@ -174,3 +174,11 @@ The two-step email-link registration (`register/request` → emailed link → `r
 Hadi was told and accepted the trade-offs: the lookup reveals whether an email has an account (email-existence is public by design), and account emails are unverified (`users.email_verified_at` stays NULL for new accounts) — password reset by email remains the recovery path. Both new endpoints are rate-limited per IP (lookup comparable to login; register like the old register limit).
 
 Invite integration: the accept page's logged-out doors route into the unified entry with the invited email pre-filled and the invite carried by the `?invite=` parameter / `next` return / pending-invite fallback (the deleted email-link carry is gone); after login OR registration the user returns to `/accept-invite?token=…`, which auto-joins as before.
+
+## DEC-2026-11-18-B — Groups home redesign: Direction B «داشبورد پول» (Money-First Dashboard)
+
+**Status:** Hadi's decision — 2026-11-18
+
+The groups home (/app) is redesigned as Direction B «داشبورد پول», chosen by Hadi from the three directions previewed in the `dong-groups-home-previews` artifact (A «کارت‌های زنده» live cards / B «داشبورد پول» money-first dashboard / C «لیست تمیز» clean compact list). The home is money-first: a summary card on top shows the user's net position across all groups («در مجموع: +X تومان طلبکارید») with a طلب/بدهی breakdown; below it, live group cards carry the member avatar stack + count, the user's own balance pill per group, and the last expense with its Jalali date. Group creation leaves the page: the permanent create-group form card is removed and «+ ساخت گروه جدید» opens the same form in a dialog (the add-expense modal pattern).
+
+API: `GET /api/v1/groups` grows additively — each group also returns `member_count` (ACTIVE members), `my_balance` (the caller's computed balance, integer Toman as a string), `last_expense` ({ description, expense_date } of the most recent non-deleted expense, or null), and `members_preview` (first 4 ACTIVE members for the avatar stack). All extras are fetched with grouped queries across the caller's groups (no per-group loops) and balances reuse the balances aggregation + finance `computeBalances` — computed, never stored (P4). Existing fields and consumers are unchanged.

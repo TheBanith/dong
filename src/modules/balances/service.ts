@@ -135,6 +135,87 @@ export async function aggregateGroupBalances(
   return { members, paidByMember, shareByMember, balances };
 }
 
+/**
+ * The same four aggregates as AGGREGATES_SQL, but for MANY groups in ONE
+ * statement (Direction B groups home, DEC-2026-11-18-B): every subquery
+ * groups by (group_id, member_id) and the member scan is restricted to
+ * the requested groups, so the caller pays a constant number of queries
+ * however many groups the user has — no per-group loop. SQL still only
+ * aggregates; balances are then computed per group by the same finance
+ * `computeBalances` used everywhere else (P1/P4).
+ */
+const MULTI_GROUP_AGGREGATES_SQL = `
+  SELECT m.id, m.group_id, m.user_id, m.display_name, m.member_type,
+         m.role, m.status, m.created_at, m.updated_at,
+         COALESCE(p.total, 0)::text  AS paid_total,
+         COALESCE(s.total, 0)::text  AS share_total,
+         COALESCE(sr.total, 0)::text AS settlements_received_total,
+         COALESCE(ss.total, 0)::text AS settlements_sent_total
+    FROM group_members m
+    LEFT JOIN (
+      SELECT child.group_id, child.member_id, SUM(child.amount) AS total
+        FROM expense_payers child
+        JOIN expenses e ON e.id = child.expense_id AND e.group_id = child.group_id
+       WHERE e.deleted_at IS NULL
+       GROUP BY child.group_id, child.member_id
+    ) p ON p.member_id = m.id AND p.group_id = m.group_id
+    LEFT JOIN (
+      SELECT child.group_id, child.member_id, SUM(child.share_amount) AS total
+        FROM expense_splits child
+        JOIN expenses e ON e.id = child.expense_id AND e.group_id = child.group_id
+       WHERE e.deleted_at IS NULL
+       GROUP BY child.group_id, child.member_id
+    ) s ON s.member_id = m.id AND s.group_id = m.group_id
+    LEFT JOIN (
+      SELECT group_id, payer_member_id AS member_id, SUM(amount) AS total
+        FROM settlements
+       WHERE status = 'ACTIVE'
+       GROUP BY group_id, payer_member_id
+    ) sr ON sr.member_id = m.id AND sr.group_id = m.group_id
+    LEFT JOIN (
+      SELECT group_id, receiver_member_id AS member_id, SUM(amount) AS total
+        FROM settlements
+       WHERE status = 'ACTIVE'
+       GROUP BY group_id, receiver_member_id
+    ) ss ON ss.member_id = m.id AND ss.group_id = m.group_id
+   WHERE m.group_id = ANY($1::uuid[])
+   ORDER BY m.group_id, m.created_at ASC`;
+
+/**
+ * Balances for every member of each requested group, computed inside an
+ * EXISTING transaction: groupId → (memberId → balance). Every requested
+ * group id is present in the result (a group with no member rows — which
+ * cannot happen for groups the caller belongs to — maps to an empty map).
+ */
+export async function aggregateBalancesForGroups(
+  client: PoolClient,
+  groupIds: string[],
+): Promise<Map<string, Map<string, bigint>>> {
+  const result = new Map<string, Map<string, bigint>>();
+  if (groupIds.length === 0) return result;
+  const { rows } = await client.query<AggregateRow>(MULTI_GROUP_AGGREGATES_SQL, [groupIds]);
+  const rowsByGroup = new Map<string, AggregateRow[]>();
+  for (const row of rows) {
+    const list = rowsByGroup.get(row.group_id) ?? [];
+    list.push(row);
+    rowsByGroup.set(row.group_id, list);
+  }
+  for (const [groupId, groupRows] of rowsByGroup) {
+    const totals: MemberTotals[] = groupRows.map((r) => ({
+      memberId: r.id,
+      paid: BigInt(r.paid_total),
+      share: BigInt(r.share_total),
+      settlementsReceived: BigInt(r.settlements_received_total),
+      settlementsSent: BigInt(r.settlements_sent_total),
+    }));
+    result.set(groupId, new Map(computeBalances(totals).map((b) => [b.memberId, b.balance])));
+  }
+  for (const groupId of groupIds) {
+    if (!result.has(groupId)) result.set(groupId, new Map());
+  }
+  return result;
+}
+
 /** GET /groups/{id}/balances — session + ACTIVE membership (Phase 2 contract). */
 export async function getGroupBalances(
   userId: string,
