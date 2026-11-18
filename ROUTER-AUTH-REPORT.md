@@ -133,3 +133,44 @@ and `/api/v1/auth/register` and no `register/request|complete` routes or
 - Old `/register/complete?…` links (from any previously sent registration
   email) now 404 — expected: the flow they completed no longer exists.
 - Nothing else left open. Not deployed — deployment is the parent step.
+
+## Deployment addendum (2026-11-18) — NOT deployed; previous release restored
+
+The router-auth release (`b2264c3`) was rsynced to the VPS but is **not
+live**. Two on-server build attempts failed at the same wall, and
+production continues to run the previous release (invite flow, `b4d99b0`),
+verified healthy after the restore.
+
+- **Attempt #1:** `scripts/deploy.sh` ran while app/worker kept serving.
+  The pre-deploy backup completed, but `docker compose build` swap-thrashed
+  for ~2 hours on the VPS (957MB RAM + 2GB swap): `next build` crawled and
+  the TypeScript step sat in D state at load 14+ and ~7–12% CPU efficiency,
+  with no OOM kill and no completion. The site stayed up but degraded.
+- **Recovery findings:** the root disk was 99% full (147MB free) from ~20
+  accumulated dangling images. Dangling images were pruned and the build
+  cache trimmed (`docker builder prune --keep-storage 700MB`), freeing the
+  disk to 1.3GB available. The then-running images were tagged
+  `docker-app:pre-router` / `docker-worker:pre-router` as a fallback.
+- **Attempt #2:** app+worker were stopped (2026-11-18T01:18:41Z) to give
+  the build all available memory, and the deploy was relaunched detached.
+  It ran far healthier — the compile stage completed ("Compiled
+  successfully in 22.5min") — but the TypeScript step then burned 11+
+  CPU-minutes without finishing inside the ~60-minute build window (the
+  same wall as attempt #1, whose tsc process burned ~14 CPU-minutes).
+  Per the recovery plan the build was stopped at 02:18:59Z rather than
+  leaving the site down and a build grinding.
+- **Restore:** attempt #1 had already completed and re-tagged the worker
+  image, so `docker-worker:latest` was explicitly re-tagged back to the
+  pre-router image (`047ca1913ee6`); `docker-app:latest` never moved
+  (`aeb344239730`). `docker compose up -d app worker` brought the previous
+  release back; verified 02:21–02:22Z: site 200, `/api/health`
+  `{"status":"ok","db":"up"}`, `POST /api/v1/auth/lookup` → 404 and
+  `POST /api/v1/auth/register/request` → 200 (previous-release behaviour).
+  A 0-byte partial backup file from a killed duplicate launch was removed;
+  the valid pre-deploy backup `pre-deploy-20261118-011912.sql.gz` exists.
+- **Downtime:** ~63 minutes of hard downtime during attempt #2
+  (01:18:41Z → 02:21:38Z); attempt #1 caused degradation only.
+- **OPS lesson:** do not build Next.js on this 957MB VPS — the
+  `next build` TypeScript step is the wall (two attempts, same failure).
+  Build images off-box (local/CI) and deploy prebuilt images; also prune
+  dangling images and build cache regularly — the disk reached 99%.
