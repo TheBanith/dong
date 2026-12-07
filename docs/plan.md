@@ -31,7 +31,7 @@ Monolith ماژولار روی یک سرور شخصی در ایران با Docke
 | Jobs | pg-boss (صف روی Postgres) | بدون نیاز به Redis؛ ایمیل، اسکن، Cron |
 | Auth | Auth داخلی | Session دیتابیسی، Argon2id و Tokenهای یک‌بارمصرف Hash‌شده |
 | Storage | Adapter | `LocalFs` یا `S3` (MinIO) |
-| Email | Mailjet Send API v3.1 از طریق Adapter | ارسال غیرهمزمان با Outbox و Worker؛ `FakeEmailAdapter` برای تست |
+| Email | SendPulse SMTP Service API از طریق Adapter (Mailjet به‌عنوان جایگزین؛ ۲۰۲۶-۱۱-۱۷) | ارسال غیرهمزمان با Outbox و Worker؛ `FakeEmailAdapter` برای تست |
 | AI Receipt | Adapter | OCR/LLM؛ انتخاب نهایی در فاز ۸ |
 | Tests | Vitest + fast-check + Playwright | Integration با PostgreSQL واقعی (Testcontainers) |
 | Deploy | Docker Compose | سرویس‌ها: `app`، `worker`، `postgres`، `proxy` (و `minio` اختیاری) |
@@ -78,7 +78,7 @@ shared-expenses/
 
 **ADR-001 — Auth داخلی.** دنگ از لایهٔ Auth داخلی استفاده می‌کند: نام کاربری = ایمیل، رمز با Argon2id، لینک یک‌بارمصرف برای ثبت‌نام/بازیابی، Session مبتنی بر دیتابیس برای «خروج از همهٔ دستگاه‌ها»، Rate Limit، ذخیرهٔ فقط Hash توکن Session و کوکی `HttpOnly`/`Secure`/`SameSite=Lax`. Auth.js استفاده نمی‌شود، چون جریان Password، Token، Logout-All و Email دنگ با این لایه شفاف‌تر و قابل‌آزمون‌تر است.
 
-**ADR-002 — Email و Jobs.** Mailjet Provider اصلی ایمیل تراکنشی و Send API v3.1 است. ایمیل‌ها از طریق `email_outbox` و Worker ارسال می‌شوند؛ `FakeEmailAdapter` برای تست استفاده می‌شود و Domain مستقیماً به SDK خارجی وابسته نیست. `pg-boss` به‌جای Redis/Queue خارجی تا زیرساخت کم بماند.
+**ADR-002 — Email و Jobs.** SendPulse (SMTP Service API) Provider اصلی ایمیل تراکنشی است (از ۲۰۲۶-۱۱-۱۷؛ Mailjet دو بار فعال‌سازی را رد کرد — Adapter آن باقی مانده به‌عنوان جایگزین). ایمیل‌ها از طریق `email_outbox` و Worker ارسال می‌شوند؛ `FakeEmailAdapter` برای تست استفاده می‌شود و Domain مستقیماً به SDK خارجی وابسته نیست. `pg-boss` به‌جای Redis/Queue خارجی تا زیرساخت کم بماند.
 
 **ADR-003 — Settlement Semantics.** `payer_member_id` به معنی پرداخت‌کننده و `receiver_member_id` به معنی دریافت‌کننده است. فرمول بالانس Settlement برابر است با `+ received − sent`.
 

@@ -18,11 +18,11 @@
 - T1.2 پیاده‌سازی Auth داخلی طبق ADR-001 (تأییدشده در `DECISIONS.md`).
 - T1.3 ثبت‌نام: درخواست لینک، تکمیل با تعیین رمز (Argon2id)، پاسخ یکسان برای ایمیل موجود/ناموجود.
 - T1.4 ورود، خروج، «خروج از همهٔ دستگاه‌ها»، فراموشی/بازنشانی رمز.
-- T1.5 [P] Mailjet Adapter با Send API v3.1 + Outbox + Worker + قالب ایمیل فارسی؛ `FakeEmailAdapter` برای تست.
+- T1.5 [P] SendPulse Adapter (SMTP Service API) + Outbox + Worker + قالب ایمیل فارسی؛ `FakeEmailAdapter` برای تست. (Adapter Mailjet نیز ساخته شده به‌عنوان جایگزین؛ ۲۰۲۶-۱۱-۱۷ — ADR-002.)
 - T1.6 [P] Rate Limiting روی لینک، ورود و بازنشانی.
 - T1.7 Middleware Idempotency (ADR-008) + Cron پاک‌سازی ۲۴ ساعته.
 - T1.8 [P] صفحات UI: ثبت‌نام، ورود، تنظیم رمز، پروفایل.
-- T1.9 تست اتصال و Deliverability اولیهٔ Mailjet از محیط اجرا؛ ثبت نتیجه در `DECISIONS.md`.
+- T1.9 تست اتصال و Deliverability از محیط اجرا؛ ثبت نتیجه در `DECISIONS.md`. (انجام‌شده با SendPulse از سرور Production، ۲۰۲۶-۱۱-۱۷ — Addendum در `PHASE10-DEPLOY-REPORT.md`.)
 **معیار پذیرش:** تست‌های Auth و Rate Limit و انقضای توکن سبز؛ رمز در هیچ ایمیل/لاگی نیست؛ E2E سناریوی ۱.
 
 ## فاز ۲ — گروه‌ها و اعضا

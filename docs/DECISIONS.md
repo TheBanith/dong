@@ -15,18 +15,21 @@
 - Session Cookie با `HttpOnly`، `Secure` در Production و `SameSite=Lax` تنظیم می‌شود.
 - Rate Limit برای ورود، درخواست لینک و دعوت فعال است.
 
-## ADR-002 — ایمیل تراکنشی با Mailjet
+## ADR-002 — ایمیل تراکنشی (SendPulse؛ Mailjet به‌عنوان جایگزین)
 
-**وضعیت:** تأییدشده — ۲۰۲۶-۱۱-۱۶
+**وضعیت:** تأییدشده — ۲۰۲۶-۱۱-۱۶؛ **به‌روزشده — ۲۰۲۶-۱۱-۱۷ (Provider زنده: SendPulse)**
 
-Provider اصلی ایمیل تراکنشی دنگ Mailjet و روش ارسال، Send API v3.1 است.
+Provider اصلی ایمیل تراکنشی دنگ SendPulse (SMTP Service API) است. Mailjet در ۲۰۲۶-۱۱-۱۶ کاندید اصلی بود و Adapter آن ساخته شد، اما چون فعال‌سازی حساب Mailjet دو بار به دلیل مسائل انطباقی (Privacy Policy URL) رد شد، از ۲۰۲۶-۱۱-۱۷ Provider زنده Production، SendPulse است (رتبهٔ دوم در `EMAIL-PROVIDER-RESEARCH.md`). جزئیات کامل در بخش Addendum ۲۰۲۶-۱۱-۱۷ فایل `PHASE10-DEPLOY-REPORT.md` ثبت شده است.
 
-- Domain هرگز مستقیماً به Mailjet یا SDK آن وابسته نمی‌شود.
+- Domain هرگز مستقیماً به Provider یا SDK آن وابسته نمی‌شود (`EmailAdapter` interface).
+- `SendPulseEmailAdapter` (`src/adapters/email/sendpulse.ts`): `POST https://api.sendpulse.com/smtp/emails` با کلید API ثابت (بدون OAuth).
+- انتخاب Provider: `EMAIL_PROVIDER=sendpulse|mailjet`؛ اگر unset باشد، ترتیب اولویت: SendPulse (اگر کلیدش تنظیم باشد) → Mailjet → `FakeEmailAdapter`.
+- Adapter Mailjet دست‌نخورده باقی مانده و فقط غیرانتخاب‌شده است؛ برگشت به آن فقط با تنظیم کلیدها و پین `EMAIL_PROVIDER=mailjet` ممکن است.
 - ارسال از طریق `email_outbox` و Worker انجام می‌شود.
 - `FakeEmailAdapter` برای تست‌های خودکار استفاده می‌شود.
-- API Keyها فقط در Secret/Environment خارج از مخزن نگهداری می‌شوند.
-- ایمیل‌های دنگ شامل ثبت‌نام، بازیابی رمز، دعوت و Settlement هستند.
-- دسترسی Mailjet از محیط ایران/Production پیش از انتشار عمومی باید آزمایش شود.
+- کلیدهای API فقط در Secret/Environment خارج از مخزن نگهداری می‌شوند.
+- ایمیل‌های دنگ شامل بازیابی رمز، دعوت و Settlement هستند (ثبت‌نام فوری است و ایمیل تأیید ندارد — ADR-001 و DEC-2026-11-18-A).
+- **T1.9 (Deliverability) با SendPulse از سرور Production انجام و سبز شد (۲۰۲۶-۱۱-۱۷).**
 
 ## ADR-003 — معنای Settlement و فرمول بالانس
 
@@ -130,6 +133,8 @@ Pool معمولی `pg`/`postgres.js` روی کانتینر؛ محدودیت Per-
 **وضعیت:** باز — نیازمند اقدام مشترک
 
 حساب Mailjet نیاز به تأیید (Verification) دارد و Hadi برای انجام آن کمک خواسته است. این کار پیش از تست Deliverability فاز ۱ (تسک T1.9) انجام می‌شود؛ جزئیات وضعیت فعلی حساب (ایمیل حساب، مرحلهٔ تأیید باقی‌مانده: آدرس فرستنده/دامنه یا مدارک) هنگام شروع فاز ۱ از Hadi گرفته می‌شود. هیچ API Key یا رمزی در چت یا مخزن ثبت نمی‌شود.
+
+> **به‌روزشده (۲۰۲۶-۱۱-۱۷):** فعال‌سازی حساب Mailjet دو بار رد شد؛ Provider زنده Production به SendPulse تغییر کرد (ADR-002) و T1.9 با SendPulse گذشت. این تصمیم باقی می‌ماند مگر ADR-002 به‌روز شود.
 
 ## DEC-2026-11-16-C — مدت اعتبار لینک ثبت‌نام: ۳۰ دقیقه
 
