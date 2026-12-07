@@ -16,7 +16,7 @@
 ## فاز ۱ — احراز هویت و کاربران
 - T1.1 Migration: `users`، `auth_tokens`، `sessions`، `currencies` (Seed: IRR/Toman)، `idempotency_keys` و `email_outbox`.
 - T1.2 پیاده‌سازی Auth داخلی طبق ADR-001 (تأییدشده در `DECISIONS.md`).
-- T1.3 ثبت‌نام: درخواست لینک، تکمیل با تعیین رمز (Argon2id)، پاسخ یکسان برای ایمیل موجود/ناموجود.
+- T1.3 ثبت‌نام فوری (DEC-2026-11-18-A): `/auth/lookup` برای مسیریابی + `/auth/register` برای ساخت فوری حساب + Session (بدون ایمیل تأیید؛ رمز Argon2id).
 - T1.4 ورود، خروج، «خروج از همهٔ دستگاه‌ها»، فراموشی/بازنشانی رمز.
 - T1.5 [P] SendPulse Adapter (SMTP Service API) + Outbox + Worker + قالب ایمیل فارسی؛ `FakeEmailAdapter` برای تست. (Adapter Mailjet نیز ساخته شده به‌عنوان جایگزین؛ ۲۰۲۶-۱۱-۱۷ — ADR-002.)
 - T1.6 [P] Rate Limiting روی لینک، ورود و بازنشانی.

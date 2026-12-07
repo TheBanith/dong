@@ -76,7 +76,7 @@ shared-expenses/
 
 ## ۵. تصمیم‌های معماری (ADR)
 
-**ADR-001 — Auth داخلی.** دنگ از لایهٔ Auth داخلی استفاده می‌کند: نام کاربری = ایمیل، رمز با Argon2id، لینک یک‌بارمصرف برای ثبت‌نام/بازیابی، Session مبتنی بر دیتابیس برای «خروج از همهٔ دستگاه‌ها»، Rate Limit، ذخیرهٔ فقط Hash توکن Session و کوکی `HttpOnly`/`Secure`/`SameSite=Lax`. Auth.js استفاده نمی‌شود، چون جریان Password، Token، Logout-All و Email دنگ با این لایه شفاف‌تر و قابل‌آزمون‌تر است.
+**ADR-001 — Auth داخلی.** دنگ از لایهٔ Auth داخلی استفاده می‌کند: نام کاربری = ایمیل، رمز با Argon2id، ثبت‌نام فوری بدون ایمیل تأیید (DEC-2026-11-18-A) و لینک یک‌بارمصرف فقط برای بازنشانی رمز، Session مبتنی بر دیتابیس برای «خروج از همهٔ دستگاه‌ها»، Rate Limit، ذخیرهٔ فقط Hash توکن Session و کوکی `HttpOnly`/`Secure`/`SameSite=Lax`. Auth.js استفاده نمی‌شود، چون جریان Password، Token، Logout-All و Email دنگ با این لایه شفاف‌تر و قابل‌آزمون‌تر است.
 
 **ADR-002 — Email و Jobs.** SendPulse (SMTP Service API) Provider اصلی ایمیل تراکنشی است (از ۲۰۲۶-۱۱-۱۷؛ Mailjet دو بار فعال‌سازی را رد کرد — Adapter آن باقی مانده به‌عنوان جایگزین). ایمیل‌ها از طریق `email_outbox` و Worker ارسال می‌شوند؛ `FakeEmailAdapter` برای تست استفاده می‌شود و Domain مستقیماً به SDK خارجی وابسته نیست. `pg-boss` به‌جای Redis/Queue خارجی تا زیرساخت کم بماند.
 
